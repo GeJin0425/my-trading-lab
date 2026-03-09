@@ -1,0 +1,39 @@
+{
+  "baseCurrency": "USD",
+  "initialCapital": 1000000,
+  "cash": 0,
+  "lastUpdated": null,
+  "positions": [
+    {
+      "ticker": "SPY",
+      "name": "SPDR S&P 500 ETF Trust",
+      "targetWeight": 0.4,
+      "shares": null,
+      "costBasis": null,
+      "marketPrice": null,
+      "marketValue": null,
+      "thesis": "Core US large-cap beta exposure"
+    },
+    {
+      "ticker": "QQQ",
+      "name": "Invesco QQQ Trust",
+      "targetWeight": 0.4,
+      "shares": null,
+      "costBasis": null,
+      "marketPrice": null,
+      "marketValue": null,
+      "thesis": "Core US growth / Nasdaq-100 exposure"
+    },
+    {
+      "ticker": "GLD",
+      "name": "SPDR Gold Shares",
+      "targetWeight": 0.2,
+      "shares": null,
+      "costBasis": null,
+      "marketPrice": null,
+      "marketValue": null,
+      "thesis": "Macro hedge / gold exposure"
+    }
+  ],
+  "notes": "First automated run should initialize shares using the first observed close prices and allocate approximately 40/40/20, rounding reasonably and leaving residual as cash."
+}
