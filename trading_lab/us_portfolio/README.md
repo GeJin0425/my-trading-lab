@@ -1,49 +1,49 @@
-# US Portfolio Trading Lab
+# 美股组合交易实验室
 
-A persistent, autonomous paper-trading side project.
+一个持久化、自主运行的模拟交易副项目。
 
-## Objective
-Build a non-stateless investment process that:
-- tracks portfolio NAV daily after the US close
-- researches the market and current holdings
-- decides whether to rebalance or open/close positions
-- executes paper trades at the closing price
-- preserves memory, reasoning, and lessons over time
+## 目标
+构建一个非无状态的投资流程，该流程能够：
+- 每日美股收盘后更新组合净值（NAV）
+- 研究市场及当前持仓
+- 决定是否调仓或开仓/平仓
+- 按收盘价执行模拟交易
+- 长期保存记忆、推理过程和经验教训
 
-## Current Mandate
-- Initial capital: 1,000,000 USD
-- Investor profile: 25 years old, aggressive, return-seeking
-- Initial allocation:
-  - 40% S&P 500 exposure
-  - 40% Nasdaq-100 exposure
-  - 20% Gold exposure
-- Default proxies:
-  - S&P 500 -> SPY
-  - Nasdaq-100 -> QQQ
-  - Gold -> GLD
+## 当前投资任务书
+- 初始资金：1,000,000 美元
+- 投资者画像：25岁，进取型，追求回报
+- 初始配置：
+  - 40% 标普500 暴露
+  - 40% 纳斯达克100 暴露
+  - 20% 黄金 暴露
+- 默认代理标的：
+  - 标普500 -> SPY
+  - 纳斯达克100 -> QQQ
+  - 黄金 -> GLD
 
-## Folder Layout
-- `config/mandate.md` — investment mandate and risk rules
-- `config/universe.md` — allowed instruments and current preferences
-- `state/portfolio.json` — current holdings, cash, cost basis, NAV snapshot
-- `state/trade_log.csv` — all paper trades
-- `state/nav_history.csv` — daily NAV / PnL history
-- `journal/` — daily and weekly reviews
-- `reports/` — generated market reports and portfolio reports
-- `memory/lessons.md` — durable investing memory / meta-learning
+## 目录结构
+- `config/mandate.md` — 投资任务书与风险规则
+- `config/universe.md` — 允许交易的标的及当前偏好
+- `state/portfolio.json` — 当前持仓、现金、成本基准、NAV快照
+- `state/trade_log.csv` — 所有模拟交易记录
+- `state/nav_history.csv` — 每日 NAV / 盈亏历史
+- `journal/` — 每日及每周复盘
+- `reports/` — 生成的市场报告与组合报告
+- `memory/lessons.md` — 持久的投资记忆 / 元学习记录
 
-## Autonomy Rules
-The system is allowed to:
-- update prices and NAV automatically
-- generate daily market and portfolio reviews
-- suggest and execute paper rebalances automatically
-- update its own investment memory and lessons
+## 自主权限规则
+系统允许：
+- 自动更新价格和 NAV
+- 自动生成每日市场及组合复盘
+- 自动建议并执行模拟调仓
+- 更新自身的投资记忆和经验教训
 
-The system is NOT allowed to:
-- place real-money trades
-- message external parties beyond the configured delivery target
-- silently erase prior decision history
+系统不允许：
+- 进行真实货币交易
+- 向配置的交付目标以外的外部方发送消息
+- 静默删除先前的决策历史
 
-## Operating Cadence
-- Daily after US market close: research, NAV update, decision, paper rebalance
-- Weekly: meta-review of decisions, mistakes, edge, regime, and playbook updates
+## 运行节奏
+- 每日美股收盘后：研究、NAV更新、决策、模拟调仓
+- 每周：对决策、错误、优势、市场状态和策略手册进行元复盘与更新

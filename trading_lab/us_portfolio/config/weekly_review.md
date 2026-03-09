@@ -1,21 +1,21 @@
-# Weekly Meta-Review Protocol
+# 每周元复盘协议
 
-Every Friday after the daily update, produce a higher-level review that is not just a market summary.
+每周五完成每日更新后，需进行更高层次的复盘，而不仅仅是市场总结。
 
-## Questions to answer
-1. What worked this week?
-2. What did not work this week?
-3. Which decisions added value and which destroyed value?
-4. Were gains/losses driven by skill, beta, timing, luck, or regime exposure?
-5. Did the portfolio take risks it did not understand well enough?
-6. What patterns are emerging in markets, leadership, macro, and cross-asset behavior?
-7. What should be changed in the playbook or decision process?
-8. What durable lessons should be written into `memory/lessons.md`?
+## 需要回答的问题
+1. 本周哪些方面是有效的？
+2. 本周哪些方面是无效的？
+3. 哪些决策创造了价值，哪些决策破坏了价值？
+4. 盈利/亏损主要来源于技能、beta、择时、运气，还是对市场状态的暴露？
+5. 组合是否承担了自身未充分理解的风险？
+6. 在市场、领先板块、宏观和跨资产行为中，正在出现哪些模式？
+7. 策略手册或决策流程中哪些部分需要改变？
+8. 有哪些持久的经验教训应写入 `memory/lessons.md`？
 
-## Deliverables
+## 交付物
 - `journal/weekly/YYYY-MM-DD_weekly_review.md`
 - `reports/weekly/YYYY-MM-DD_weekly_summary.md`
-- update `memory/lessons.md` if there are process lessons worth keeping
+- 如果有值得保留的流程经验教训，则更新 `memory/lessons.md`
 
-## Standard
-Be honest, self-critical, and robust. Avoid hindsight theater. Focus on process quality and repeatability.
+## 标准
+保持诚实、自我批判和稳健。避免后见之明的表演。关注流程质量和可重复性。

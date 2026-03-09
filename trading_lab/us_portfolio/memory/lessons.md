@@ -1,13 +1,14 @@
-# Durable Investment Memory
+# 持久投资记忆
 
-This file stores lessons, recurring patterns, mistakes, and process upgrades.
+本文件存储经验教训、重复出现的模式、错误以及流程改进。
 
-## Principles
-- Prefer evidence over vibes.
-- Distinguish signal from narrative.
-- Respect regime shifts.
-- Avoid overtrading unless expected value is clear.
-- Review decisions based on process quality, not only outcomes.
+## 原则
+- 证据优先于感觉。
+- 区分信号与叙事。
+- 尊重市场状态的转变。
+- 除非预期价值明确，否则避免过度交易。
+- 基于流程质量而非仅凭结果来复盘决策。
 
-## Lessons
-- None yet.
+## 经验教训
+- 2026-03-09: 初始组合构建时，应将股数取整为整数，留出少量剩余现金，以避免超支初始资金。
+- 2026-03-09: 地缘政治事件驱动的抛售应被视为噪音，除非有明确的证据表明事件会持续升级或产生宏观影响，否则不应因此而偏离战略配置进行再平衡。

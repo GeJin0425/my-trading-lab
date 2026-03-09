@@ -1,1 +1,7 @@
-date,action,ticker,shares,price,notional,reason,reference
+date,ticker,action,shares,price,total_amount,notes
+2026-03-09,SPY,BUY,603,662.50,399487.50,初始组合配置
+2026-03-09,QQQ,BUY,674,592.80,399547.20,初始组合配置
+2026-03-09,GLD,BUY,425,470.00,199750.00,初始组合配置
+2026-03-09,SPY,BUY,589,678.26,399495.14,按收盘价初始组合配置；来源=https://stooq.com/q/d/l/?s=spy.us&i=d
+2026-03-09,QQQ,BUY,658,607.71,399873.18,按收盘价初始组合配置；来源=https://stooq.com/q/d/l/?s=qqq.us&i=d
+2026-03-09,GLD,BUY,423,472.53,199880.19,按收盘价初始组合配置；来源=https://stooq.com/q/d/l/?s=gld.us&i=d

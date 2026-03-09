@@ -1,39 +1,39 @@
 {
   "baseCurrency": "USD",
   "initialCapital": 1000000,
-  "cash": 0,
-  "lastUpdated": null,
+  "cash": 751.49,
+  "lastUpdated": "2026-03-09",
   "positions": [
     {
       "ticker": "SPY",
       "name": "SPDR S&P 500 ETF Trust",
       "targetWeight": 0.4,
-      "shares": null,
-      "costBasis": null,
-      "marketPrice": null,
-      "marketValue": null,
-      "thesis": "Core US large-cap beta exposure"
+      "shares": 589,
+      "costBasis": 678.26,
+      "marketPrice": 678.26,
+      "marketValue": 399495.14,
+      "thesis": "核心美国大盘股 beta 暴露"
     },
     {
       "ticker": "QQQ",
       "name": "Invesco QQQ Trust",
       "targetWeight": 0.4,
-      "shares": null,
-      "costBasis": null,
-      "marketPrice": null,
-      "marketValue": null,
-      "thesis": "Core US growth / Nasdaq-100 exposure"
+      "shares": 658,
+      "costBasis": 607.71,
+      "marketPrice": 607.71,
+      "marketValue": 399873.18,
+      "thesis": "核心美国增长股 / 纳斯达克100 暴露"
     },
     {
       "ticker": "GLD",
       "name": "SPDR Gold Shares",
       "targetWeight": 0.2,
-      "shares": null,
-      "costBasis": null,
-      "marketPrice": null,
-      "marketValue": null,
-      "thesis": "Macro hedge / gold exposure"
+      "shares": 423,
+      "costBasis": 472.53,
+      "marketPrice": 472.53,
+      "marketValue": 199880.19,
+      "thesis": "宏观对冲 / 黄金暴露"
     }
   ],
-  "notes": "First automated run should initialize shares using the first observed close prices and allocate approximately 40/40/20, rounding reasonably and leaving residual as cash."
+  "notes": "组合在首次自动运行时初始化，使用了截至2026-03-09的Stooq日历史数据中的最新收盘价。因整数股约束而保留了剩余现金。"
 }

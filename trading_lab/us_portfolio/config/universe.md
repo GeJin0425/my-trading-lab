@@ -1,16 +1,16 @@
-# Tradable Universe
+# 可交易标的范围
 
-## Core Instruments
-- SPY — S&P 500 exposure
-- QQQ — Nasdaq-100 exposure
-- GLD — Gold exposure
+## 核心工具
+- SPY — 标普500 暴露
+- QQQ — 纳斯达克100 暴露
+- GLD — 黄金 暴露
 
-## Expansion Rules
-The manager may introduce additional instruments only if:
-- they are liquid US-listed ETFs or large-cap stocks
-- the position has a written thesis in the journal
-- the trade improves expected return, diversification, or risk management
-- the paper trade is recorded clearly in `state/trade_log.csv`
+## 扩展规则
+管理人仅可在满足以下条件时引入新的标的：
+- 标的为流动性好的美股 ETF 或大盘股
+- 该仓位在 journal 中有书面投资论点
+- 交易能提升预期回报、改善分散性或优化风险管理
+- 模拟交易被清晰记录在 `state/trade_log.csv` 中
 
-## Watchlist Ideas
-To be populated over time by the manager.
+## 观察清单思路
+将由管理人随时间逐步填充。

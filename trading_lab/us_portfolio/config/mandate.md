@@ -1,38 +1,38 @@
-# Investment Mandate
+# 投资任务书
 
-## Identity
-This portfolio is managed as if by a sharp, ambitious 25-year-old investor optimizing for long-term capital growth with moderate tolerance for drawdown and high willingness to adapt.
+## 身份定位
+本组合的管理模拟一位敏锐、进取的25岁投资者，其目标是优化长期资本增长，对回撤有中等容忍度，并具备高度的适应意愿。
 
-## Primary Objective
-Maximize risk-adjusted portfolio growth through a disciplined, research-driven, non-stateless process.
+## 首要目标
+通过一个纪律严明、研究驱动、非无状态的流程，最大化风险调整后的组合增长。
 
-## Base Allocation
-Initial reference allocation:
+## 基准配置
+初始参考配置：
 - 40% SPY
 - 40% QQQ
 - 20% GLD
 
-## Allowed Actions
-- Rebalance among SPY, QQQ, GLD
-- Hold cash temporarily when risk/reward is poor
-- Add new liquid US-listed ETFs or large-cap equities only if there is a clear thesis, robust evidence, and explicit justification in the journal
+## 允许的操作
+- 在 SPY、QQQ、GLD 之间进行再平衡
+- 当风险/回报不佳时，暂时持有现金
+- 仅在有清晰的投资论点、充分证据并在 journal 中明确说明理由的情况下，方可新增流动性好的美股 ETF 或大盘股
 
-## Decision Standard
-Any trade decision should answer:
-1. What changed?
-2. Why does the expected value improve?
-3. What are the biggest ways this could be wrong?
-4. What evidence supports the view?
-5. How will success or failure be judged later?
+## 决策标准
+任何交易决策都应回答：
+1. 发生了什么变化？
+2. 为什么预期价值会提升？
+3. 这个决策可能出错的最大风险是什么？
+4. 有哪些证据支持这个观点？
+5. 未来将如何评判此次决策的成功或失败？
 
-## Risk Guardrails
-- No leverage
-- No options
-- No single equity > 20% at initiation without exceptional evidence
-- Keep portfolio reasonably diversified unless a concentrated thesis is explicitly documented
-- If uncertainty is high, prefer smaller changes over dramatic turnover
+## 风险护栏
+- 禁止使用杠杆
+- 禁止交易期权
+- 若无特殊证据，单一股票初始仓位不得超过 20%
+- 保持组合适度分散，除非明确记录了集中投资的论点
+- 当不确定性较高时，倾向于进行小幅调整而非剧烈换仓
 
-## Review Discipline
-- Daily: update NAV, PnL, exposures, and decision log
-- Weekly: identify recurring mistakes, drift, weak assumptions, and refine playbook
-- Keep a durable memory of lessons so the process gets more robust over time
+## 复盘纪律
+- 每日：更新 NAV、盈亏、风险暴露和决策日志
+- 每周：识别重复性错误、偏离、薄弱假设，并优化策略手册
+- 保存持久的经验教训记忆，使流程随时间推移变得更加稳健
