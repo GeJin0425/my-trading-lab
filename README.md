@@ -20,7 +20,7 @@ QQQ 按波动率调整倍数，相对伯克希尔偏贵时换入一部分伯克�
 
 [GR50 在线看板](https://gejin0425.github.io/my-trading-lab/gr50/)　·　[进入项目](trading_lab/gr50/)　·　[策略手册](trading_lab/gr50/docs/strategy.md)
 
-给只有人民币的账户用。A 股部分是 CR18，美股部分买国内的纳指和标普 ETF，拿多少看 UR30 倍数，美股合计最多一半。模拟账户从 2026 年 12 月 28 日起步，基准是沪深 300 全收益和标普 500。
+给只有人民币的账户用。A 股部分是 CR18，美股部分买国内的纳指和标普 ETF，拿多少看 UR30 倍数，美股合计最多一半。模拟账户从 2026 年 12 月 28 日起步，基准是中证红利全收益、沪深 300 全收益和标普 500。
 
 [![GR50 看板](trading_lab/gr50/docs/dashboard.png)](https://gejin0425.github.io/my-trading-lab/gr50/)
 

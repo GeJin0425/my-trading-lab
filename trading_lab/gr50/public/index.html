@@ -65,7 +65,7 @@
     <div class="plot" id="leverPlot"></div>
   </section>
 
-  <section class="panel" id="years"><h2>每年收益</h2><p class="muted">沪深300 是全收益，标普500 是全收益折成人民币。2014 年从 1 月 15 日起算。</p><div class="scroll"><table id="yearTable"></table></div></section>
+  <section class="panel" id="years"><h2>每年收益</h2><p class="muted">中证红利和沪深300 都是全收益，标普500 是全收益折成人民币。2014 年从 1 月 15 日起算，年化和最大回撤是整段回测的。</p><div class="scroll"><table id="yearTable"></table></div></section>
 
   <section class="panel" id="trades">
     <h2>调仓记录</h2>
@@ -87,7 +87,7 @@
       <li>2026-12-28 以前是回测，规则是看着这段历史定下来的，实际效果应打折。之后是从现金起步的模拟账户，净值接在回测后面画。</li>
       <li>没有考虑 ETF 溢价。回测期末的价格里含着当时的高溢价：513100 约 18%，513500 约 9.5%。按基金净值算，年化约低 0.2 个百分点。以后溢价回落，会直接拖累收益。</li>
       <li>纳指用 513100，标普用 513500，按场内成交价计算。单边成本 0.1%，没算滑点、整手和税。</li>
-      <li>基准是沪深300全收益，以及标普500全收益折成人民币（SPY 含分红 × 汇率，没有 ETF 溢价）。</li>
+      <li>基准是中证红利全收益、沪深300全收益，以及标普500全收益折成人民币（SPY 含分红 × 汇率，没有 ETF 溢价）。</li>
       <li>不连接券商，不自动下单，不构成投资建议。</li>
     </ul>
   </section>

@@ -27,6 +27,7 @@ from ur30.live import fetch_csv  # noqa: E402
 from ur30.strategy import align_rates, confirmed_bear  # noqa: E402
 
 VERSION = "1.0"
+FORMAT = 2  # data.js 的列有变化就加一，发布流程据此判断旧数据还能不能用
 TREND = S.ROOT.parent / "trend"
 CODES = {"纳指": "sh513100", "标普": "sh513500", "创业板": "sz159915", "科创50": "sh588000",
          "红利": "sh515180", "国债": "sh511260", "货币": "sh511880"}
@@ -171,10 +172,11 @@ def payload(records, sig, prices):
     # 回测每周一行，回撤取当周最深；模拟账户每天一行，净值接在回测后面。
     joined = past + [dict(x, nav=x["nav"] * past[-1]["nav"]) for x in account[1:]]
     first = rows[S.START]
-    series = [[x["nav"] for x in joined], [rows[x["day"]]["csi"] / first["csi"] for x in joined],
+    dividend = dict(zip(market.dates, market.dividend))
+    series = [[x["nav"] for x in joined], [dividend[x["day"]] / dividend[S.START] for x in joined], [rows[x["day"]]["csi"] / first["csi"] for x in joined],
               [rows[x["day"]]["spx"] / first["spx"] for x in joined]]
     falls = [drawdown(s) for s in series]
-    out, deepest = [], [0, 0, 0]
+    out, deepest = [], [0] * len(series)
     for i, x in enumerate(joined):
         day = x["day"]
         deepest = [min(a, f[i]) for a, f in zip(deepest, falls)]
@@ -185,7 +187,7 @@ def payload(records, sig, prices):
         out.append([day, *(round(s[i], 4) for s in series), *(round(v, 4) for v in deepest),
                     *(round(v, 4) for v in S.look_through(x["w"], sleeve[day]["weights"])),
                     round(S.lever(r["vol"], r["spread"], r["bear"]), 3)])
-        deepest = [0, 0, 0]
+        deepest = [0] * len(series)
 
     s = sig.iloc[-1]
     piece = S.parts(s["vol"], s["spread"], s["bear"])
@@ -208,11 +210,12 @@ def payload(records, sig, prices):
     marks = [0, *years.values()]
     r4 = lambda v: round(float(v), 4)  # noqa: E731
     return {
-        "version": VERSION, "base": S.BASE, "asof": asof, "next": upcoming, "usAsof": str(sig.index[-1].date()),
+        "format": FORMAT, "version": VERSION, "base": S.BASE, "asof": asof, "next": upcoming, "usAsof": str(sig.index[-1].date()),
         "updated": now.isoformat(timespec="minutes"), "assets": list(S.ASSETS), "days": out,
         "years": [[y, *(r4(q[b] / q[a] - 1) for q in series)] for y, a, b in zip(years, marks, marks[1:])],
         "backtest": [[r4(v) for v in S.summary(q[:len(past)], [p["day"] for p in past])] for q in series],
         "account": {"nav": r4(mine["nav"]), "invested": mine["invested"],
+                    "div": r4(dividend[asof] / dividend[S.BASE]),
                     "csi": r4(rows[asof]["csi"] / rows[S.BASE]["csi"]), "spx": r4(rows[asof]["spx"] / rows[S.BASE]["spx"]),
                     "now": [r4(v) for v in S.look_through(mine["w"], sleeve[asof]["weights"])] if mine["invested"] else None},
         "signal": {"lever": r4(x), "parts": [r4(v) for v in piece], "vol": r4(s["vol"]), "spread": r4(s["spread"]),

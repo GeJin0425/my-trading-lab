@@ -14,7 +14,7 @@ const md = d => `${+d.slice(5, 7)} 月 ${+d.slice(8)} 日`
 const store = { get(k) { try { return localStorage.getItem(k) } catch { return null } }, set(k, v) { try { localStorage.setItem(k, v) } catch { /* 隐私模式 */ } } }
 const KEYS = ['nq', 'sp', 'cy', 'kc', 'hl', 'bond', 'cash']
 const FULL = ['纳指 ETF', '标普 ETF', '创业板', '科创50', '中证红利', '十年国债', '货币基金']
-const LINES = [['GR50', 'gr', 3], ['沪深300全收益', 'csi', 1.8], ['标普500（人民币）', 'spx', 1.8]]
+const LINES = [['GR50', 'gr', 3], ['中证红利全收益', 'hl', 1.8], ['沪深300全收益', 'csi', 1.8], ['标普500（人民币）', 'spx', 1.8]]
 const { signal: s, target: t, china: c, account: acc } = D
 const goal = t.weights, us = goal[0] + goal[1], growth = goal[2] + goal[3], guard = goal[5] + goal[6]
 const swatch = k => el('i', null, { style: `background:var(--${k})` })
@@ -27,7 +27,7 @@ const settled = D.usAsof >= D.asof
 $('headline').textContent = !acc.invested ? `${md(D.next)}收盘前，按下面的目标建仓`
   : t.act ? `${md(D.next)}收盘前，要调仓` : t.china ? `${md(D.next)}收盘前，A 股部分要调仓` : `${md(D.next)}不用动`
 $('subline').textContent = `目标：美股 ${pct(us, 0)}，A 股红利 ${pct(goal[4], 0)}，创业板和科创50 ${pct(growth, 0)}，国债和货币基金 ${pct(guard, 0)}。`
-  + (acc.invested ? `模拟账户从 ${D.base} 起累计 ${signed(acc.nav - 1, 2)}，同期沪深300全收益 ${signed(acc.csi - 1, 2)}，标普500（人民币）${signed(acc.spx - 1, 2)}。` : '模拟账户从现金起步。')
+  + (acc.invested ? `模拟账户从 ${D.base} 起累计 ${signed(acc.nav - 1, 2)}，同期中证红利 ${signed(acc.div - 1, 2)}，沪深300 ${signed(acc.csi - 1, 2)}，标普500（人民币）${signed(acc.spx - 1, 2)}。` : '模拟账户从现金起步。')
   + (settled ? '' : '今晚美股收盘后，目标可能还会变。')
 goal.forEach((v, i) => {
   if (v >= 0.0005) $('split').append(el('i', null, { style: `flex:${v};background:var(--${KEYS[i]})` }))
@@ -84,7 +84,7 @@ rowsT.push(['CR18 月底定仓', `${c.monthEnd} 收盘后重算`, `创业板离 
 $('triggers').replaceChildren(row(['事件', '条件', '现在', '会怎样'], 'th'), ...rowsT.map(x => row(x)))
 
 // 图表
-const rows = D.days.map(r => ({ d: r[0], nav: r.slice(1, 4), dd: r.slice(4, 7), w: r.slice(7, 14), x: r[14] }))
+const rows = D.days.map(r => ({ d: r[0], nav: r.slice(1, 5), dd: r.slice(5, 9), w: r.slice(9, 16), x: r[16] }))
 const legend = (node, items) => items.forEach(([name, color]) => { const n = el('span'); n.append(swatch(color), name); node.append(n) })
 legend($('lineLegend'), LINES)
 legend($('weightLegend'), FULL.map((n, i) => [n, KEYS[i]]))
@@ -134,7 +134,7 @@ function drawNav() {
   if (ticks.length < 4) ticks = [0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.4, 1.6, 1.8, 2, 2.5, 3].filter(v => v > lo && v < hi)
   const end = val(view[view.length - 1])
   const g = frame($('navPlot'), H, '净值：' + LINES.map((l, k) => `${l[0]} ${end[k].toFixed(2)}`).join('，'), ticks, y, v => v)
-  ;[2, 1, 0].forEach(k => g.add('path', { d: path(view.map(r => [g.x(r.d), y(val(r)[k])])), fill: 'none', stroke: `var(--${LINES[k][1]})`, 'stroke-width': LINES[k][2], 'stroke-linejoin': 'round' }))
+  ;[3, 2, 1, 0].forEach(k => g.add('path', { d: path(view.map(r => [g.x(r.d), y(val(r)[k])])), fill: 'none', stroke: `var(--${LINES[k][1]})`, 'stroke-width': LINES[k][2], 'stroke-linejoin': 'round' }))
   if (view[view.length - 1].d > D.base && view[0].d < D.base) {
     const x = g.x(D.base)
     g.add('line', { x1: x, x2: x, y1: 8, y2: H - 24, stroke: 'var(--warn)', 'stroke-dasharray': '5 4' })
@@ -150,7 +150,7 @@ function drawDd() {
   for (let v = 0; v >= lo; v -= step) ticks.push(+v.toFixed(2))
   const worst = LINES.map((l, k) => `${l[0]} ${pct(Math.min(...view.map(r => r.dd[k])))}`)
   const g = frame($('ddPlot'), H, '最深回撤：' + worst.join('，'), ticks, y, v => pct(v, 0))
-  ;[2, 1, 0].forEach(k => g.add('path', { d: path(view.map(r => [g.x(r.d), y(r.dd[k])])), fill: 'none', stroke: `var(--${LINES[k][1]})`, 'stroke-width': k ? 1.4 : 2.4, 'stroke-linejoin': 'round' }))
+  ;[3, 2, 1, 0].forEach(k => g.add('path', { d: path(view.map(r => [g.x(r.d), y(r.dd[k])])), fill: 'none', stroke: `var(--${LINES[k][1]})`, 'stroke-width': k ? 1.4 : 2.4, 'stroke-linejoin': 'round' }))
   hover(g.svg, g.x, H, r => LINES.map((l, k) => `${l[0]}  ${pct(r.dd[k])}`).join('\n'))
 }
 function drawWeights() {
@@ -189,7 +189,7 @@ addEventListener('resize', () => { if (Math.round($('navPlot').clientWidth) !== 
 
 // 每年收益与调仓记录
 const total = ['年化', ...D.backtest.map(b => signed(b[0]))], worst = ['最大回撤', ...D.backtest.map(b => pct(b[1]))]
-$('yearTable').replaceChildren(row(['', 'GR50', '沪深300', '标普500'], 'th'), row(total.map((x, i) => (i ? x : '回测年化'))), row(worst.map((x, i) => (i ? x : '回测最大回撤'))), ...D.years.slice().reverse().map(y => row([y[0], ...y.slice(1).map(v => signed(v))])))
+$('yearTable').replaceChildren(row(['', 'GR50', '中证红利', '沪深300', '标普500'], 'th'), row(total.map((x, i) => (i ? x : '年化'))), row(worst.map((x, i) => (i ? x : '最大回撤'))), ...D.years.slice().reverse().map(y => row([y[0], ...y.slice(1).map(v => signed(v))])))
 let shown = 12
 function trades() {
   const list = D.trades.slice().reverse()
