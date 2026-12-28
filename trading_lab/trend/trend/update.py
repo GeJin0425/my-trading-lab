@@ -24,13 +24,20 @@ from live.calendar_cn import CN, following, latest, sessions  # noqa: E402
 BASE = "2026-12-25"  # history.csv 的最后一天，之后全部来自 records.json
 LAUNCH = "2026-12-28"  # 上线日。之前是回测，之后是新数据
 CR18_JOIN = "2021-08-02"
-INDEX = ("399606", "000688CNY01", "H00922")
+INDEX = ("399606", "000688CNY01", "H00922")  # 参与计算
+BENCH = "H00300"  # 沪深300全收益，只做基准
+CODES = (*INDEX, BENCH)
 FUND = ("510880", "511260", "511880")
 TWO_DECIMALS = 0.0051  # 腾讯临时点位只有两位小数
 
 
 def number(x):
     return type(x) in (int, float) and math.isfinite(x) and x > 0
+
+
+def csi300():
+    with (S.DATA / "csi300.csv").open(encoding="utf-8", newline="") as f:
+        return {r["交易日"]: float(r[BENCH]) for r in csv.DictReader(f)}
 
 
 def anchor():
@@ -42,7 +49,8 @@ def anchor():
     require(last["交易日"] == etf["交易日"] == BASE, "归档的最后一天变了，需要重新核对")
     require(float(last["510880"]) == float(etf["510880收盘"]), "510880 归档价格不一致")
     return dict(
-        day=BASE, origin="cnindex", indices={c: float(last[c]) for c in INDEX},
+        day=BASE, origin="cnindex",
+        indices={**{c: float(last[c]) for c in INDEX}, BENCH: csi300()[BASE]},
         funds={c: [float(etf[c + "开盘"]), float(etf[c + "收盘"]), 0.0] for c in FUND},
     )
 
@@ -58,8 +66,8 @@ def validate(records, target):
         require(set(r) == set(before), f"{day} 字段不一致")
         require(r["origin"] == "cnindex" or (r["origin"] == "tencent" and day == target),
                 f"{day} 缺少国证正式点位")
-        require(set(r["indices"]) == set(INDEX) and set(r["funds"]) == set(FUND), f"{day} 行情不全")
-        for c in INDEX:
+        require(set(r["indices"]) == set(CODES) and set(r["funds"]) == set(FUND), f"{day} 行情不全")
+        for c in CODES:
             x, y = r["indices"][c], before["indices"][c]
             require(number(x) and 0.7 <= x / y <= 1.3, f"{day} {c} 点位异常")
         for c in FUND:
@@ -94,7 +102,7 @@ def refresh(records, target, indices=None, funds=None):
     result = [r for r in records if r["day"] < start]
     for day in days:
         row = dict(
-            day=day, origin=origins[day], indices={c: quotes[day][c] for c in INDEX},
+            day=day, origin=origins[day], indices={c: quotes[day][c] for c in CODES},
             funds={c: list(bars[day][c]) for c in FUND},
         )
         old = known.get(day)
@@ -102,7 +110,7 @@ def refresh(records, target, indices=None, funds=None):
             for c in FUND:
                 same = all(abs(x - y) <= 1e-8 for x, y in zip(row["funds"][c], old["funds"][c]))
                 require(same, f"{day} {c} 和已归档的行情不符")
-            for c in INDEX:
+            for c in CODES:
                 rounded = c == "399606" and "tencent" in (old["origin"], row["origin"])
                 gap = abs(row["indices"][c] - old["indices"][c])
                 require(gap <= (TWO_DECIMALS if rounded else 1e-7), f"{day} {c} 和已归档的点位不符")
@@ -192,6 +200,7 @@ def payload(records, now, cr18):
         check_month_end(market)
     result = S.replay(market, month_end)
     other = cr18_line(cr18)
+    bench = csi300() | {r["day"]: r["indices"][BENCH] for r in records}
     base = result["days"][0]
     d0, last_cr18, rows = market.dividend[base["i"]], None, []
     for x in result["days"]:
@@ -202,6 +211,7 @@ def payload(records, now, cr18):
             x["day"], r6(x["nav"]), r6(market.dividend[i] / d0), r6(last_cr18),
             *(round(w, 6) for w in x["weights"]), r6(s["dev"]), round(s["rsi"], 2), s["state"],
             *(round(g, 5) for g in gate), round(x["cost"], 8),
+            r6(bench[x["day"]] / bench[base["day"]]),
         ])
     executed = {t["signal"]: t["exec"] for t in result["trades"]}
     months = [

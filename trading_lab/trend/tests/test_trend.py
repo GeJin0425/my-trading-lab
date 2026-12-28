@@ -182,8 +182,18 @@ class Site(unittest.TestCase):
         for row, d in zip(data["days"], days):
             self.assertEqual(row[0], d["day"])
             self.assertAlmostEqual(row[1], d["nav"], 5)
+            self.assertEqual(len(row), 17)
         self.assertEqual(set(data), {"days", "months", "trades", "live"})
         self.assertGreaterEqual(data["days"][-1][0], U.BASE)
+
+    def test_both_benchmarks_match_their_own_index(self):
+        rows = {r[0]: r for r in U.script(ROOT / "public/data.js", "const DATA=")["days"]}
+        m, broad = S.load(), U.csi300()
+        self.assertEqual(list(broad), [d for d in m.dates if d >= S.START])
+        level = dict(zip(m.dates, m.dividend))
+        for day in ("2015-06-12", "2018-12-28", U.BASE):
+            self.assertAlmostEqual(rows[day][2], level[day] / level[S.START], 5)
+            self.assertAlmostEqual(rows[day][16], broad[day] / broad[S.START], 5)
 
     def test_page_only_loads_its_own_files(self):
         page = (ROOT / "public/index.html").read_text(encoding="utf-8")

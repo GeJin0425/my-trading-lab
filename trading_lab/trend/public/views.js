@@ -117,19 +117,19 @@
   function returns() {
     const t = T()
     const years = yearRows()
-    const wins = years.filter((y) => y.v[0] > y.v[2]).length
+    const wins = (k) => years.filter((y) => y.v[0] > y.v[k]).length
     const top = Math.max(...years.flatMap((y) => y.v))
     const low = Math.min(...years.flatMap((y) => y.v))
-    const [w, h, base] = [1160, 300, 30 + (top / (top - low)) * 215]
-    const scale = 215 / (top - low)
+    const [w, h, base] = [1160, 300, 12 + (top / (top - low)) * 236]
+    const scale = 236 / (top - low)
     const step = w / years.length
     const bars = years
       .map((y, k) => {
-        const x = k * step + step * 0.12
-        const bw = step * 0.25
+        const x = k * step + step * 0.1
+        const bw = step * 0.2
         const label = y.year + (y.year === t.dates[t.last].slice(0, 4) ? ' 至今' : '')
         return y.v.map((v, j) => `<rect x="${x + j * bw}" y="${v > 0 ? base - v * scale : base}" width="${bw - 2}" height="${Math.max(1, Math.abs(v) * scale)}" rx="2" fill="var(--${t.lines[j].c})"><title>${y.year} ${t.lines[j].name} ${t.pct(v, 1, true)}</title></rect>`).join('') +
-          `<text x="${x + bw * 0.5}" y="${y.v[0] > 0 ? base - y.v[0] * scale - 6 : base - y.v[0] * scale + 15}" text-anchor="middle" class="flag">${t.num(y.v[0], 0)}</text><text x="${k * step + step / 2}" y="${h - 6}" text-anchor="middle">${label}</text>`
+          `<text x="${k * step + step / 2}" y="${h - 24}" text-anchor="middle">${label}</text><text x="${k * step + step / 2}" y="${h - 6}" text-anchor="middle" class="flag">${t.pct(y.v[0], 0, true)}</text>`
       })
       .join('')
     const spans = [
@@ -142,27 +142,28 @@
     const rows = spans.flatMap(([name, x, y]) => t.lines.map((l, j) => ({ name: j ? '' : name, l, s: t.stats(l.k, x, y) })))
     const hold = [1, 3, 5].map((n) => {
       const size = n * 243
-      let win = 0
-      let all = 0
-      let worst = Infinity
-      for (let j = size; j <= t.last; j++) {
-        const [p, q] = [t.days[j - size], t.days[j]]
-        const rel = q[t.NAV] / p[t.NAV] / (q[t.DIV] / p[t.DIV])
-        all++
-        win += rel > 1
-        worst = Math.min(worst, rel)
+      const against = (k) => {
+        let win = 0
+        let worst = Infinity
+        for (let j = size; j <= t.last; j++) {
+          const [p, q] = [t.days[j - size], t.days[j]]
+          const rel = q[t.NAV] / p[t.NAV] / (q[k] / p[k])
+          win += rel > 1
+          worst = Math.min(worst, rel)
+        }
+        return { win: win / (t.last - size + 1), worst: worst ** (1 / n) - 1 }
       }
-      return { n, win: win / all, worst: worst ** (1 / n) - 1 }
+      return { n, by: [against(t.DIV), against(t.CSI)] }
     })
-    $('view-returns').innerHTML = `<section class="panel"><div class="panelhead"><h2>${years.length} 个年份里，${wins} 个跑赢红利</h2><div class="legend">${t.lines.map((l) => `<span><i style="background:var(--${l.c})"></i>${l.name}</span>`).join('')}</div></div>
+    $('view-returns').innerHTML = `<section class="panel"><div class="panelhead"><h2>${years.length} 个年份里，${wins(2)} 个跑赢红利，${wins(3)} 个跑赢沪深300</h2><div class="legend">${t.lines.map((l) => `<span><i style="background:var(--${l.c})"></i>${l.name}</span>`).join('')}</div></div>
         <div class="scroll"><div class="graph" style="height:300px;min-width:820px"><svg viewBox="0 0 ${w} ${h}" role="img" aria-label="每年收益">${bars}<path d="M0 ${base}H${w}" stroke="var(--muted)"/></svg></div></div>
-        <p class="why">数字是趋势版当年的收益，%。</p></section>
+        <p class="why">年份下面是趋势版当年的收益。</p></section>
       <div class="grid start"><section class="panel"><h2>分段成绩</h2><div class="scroll"><table><thead><tr><th>时间</th><th class="left">策略</th><th>累计</th><th>年化</th><th>最大回撤</th></tr></thead><tbody>
         ${rows.map((r) => `<tr><td>${r.name}</td><td class="left"><i class="key" style="background:var(--${r.l.c})"></i>${r.l.name}</td><td>${t.pct(r.s.gain, 1, true)}</td><td>${r.s.cagr === null ? '—' : t.pct(r.s.cagr, 1, true)}</td><td>${t.pct(r.s.dd)}</td></tr>`).join('')}</tbody></table></div></section>
-      <section class="panel"><h2>拿多久才容易跑赢红利</h2><div class="scroll"><table><thead><tr><th>持有</th><th>跑赢的比例</th><th>最差时，每年比红利</th></tr></thead><tbody>
-        ${hold.map((x) => `<tr><td>${x.n} 年</td><td><b>${t.pct(x.win, 0)}</b></td><td>${t.pct(x.worst, 1, true)}</td></tr>`).join('')}</tbody></table></div>
-        <p class="why">从历史上每一天买入算起，看拿满这么久以后有没有跑赢。大部分是回测，不是真实成绩。</p></section></div>
-      <section class="panel"><div class="panelhead"><h2>每月收益</h2><div class="seg" id="heats"><button data-h="nav">趋势版</button><button data-h="rel">比红利多</button></div></div><div class="scroll"><table class="heat" id="heat"></table></div></section>`
+      <section class="panel"><h2>拿多久才容易跑赢</h2><div class="scroll"><table><thead><tr><th>持有</th><th>跑赢红利</th><th>最差每年</th><th>跑赢沪深300</th><th>最差每年</th></tr></thead><tbody>
+        ${hold.map((x) => `<tr><td>${x.n} 年</td>${x.by.map((r) => `<td><b>${t.pct(r.win, 0)}</b></td><td>${t.pct(r.worst, 1, true)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+        <p class="why">从历史上每一天买入算起，看拿满这么久以后有没有跑赢。“最差每年”是运气最差的那一次，平均每年落后多少。大部分是回测，不是真实成绩。</p></section></div>
+      <section class="panel"><div class="panelhead"><h2>每月收益</h2><div class="seg" id="heats"><button data-h="nav">趋势版</button><button data-h="rel">比红利多</button><button data-h="csi">比沪深300多</button></div></div><div class="scroll"><table class="heat" id="heat"></table></div></section>`
     for (const b of $('heats').children) {
       b.setAttribute('aria-pressed', b.dataset.h === heat)
       b.onclick = () => {
@@ -174,6 +175,7 @@
     heatmap(years)
   }
   function heatmap(years) {
+    const BASE = { rel: [T().DIV, 2], csi: [T().CSI, 3] }
     const t = T()
     const ends = {}
     t.dates.forEach((d, j) => (ends[d.slice(0, 7)] = j))
@@ -182,12 +184,12 @@
     keys.forEach((k, n) => {
       const [p, q] = [t.days[n ? ends[keys[n - 1]] : 0], t.days[ends[k]]]
       const own = q[t.NAV] / p[t.NAV] - 1
-      value[k] = heat === 'nav' ? own : own - (q[t.DIV] / p[t.DIV] - 1)
+      value[k] = heat === 'nav' ? own : own - (q[BASE[heat][0]] / p[BASE[heat][0]] - 1)
     })
     const cell = (v) =>
       v === undefined ? '<td></td>' : `<td style="background:color-mix(in srgb, var(--${v > 0 ? 'up' : 'down'}) ${Math.min(62, 6 + Math.abs(v) * 520).toFixed(0)}%, var(--card))">${T().num(v, 1)}</td>`
     $('heat').innerHTML = `<thead><tr><th>年份</th>${Array.from({ length: 12 }, (_, m) => `<th>${m + 1}月</th>`).join('')}<th>全年</th></tr></thead><tbody>
-      ${[...years].reverse().map((y) => `<tr><td>${y.year}</td>${Array.from({ length: 12 }, (_, m) => cell(value[`${y.year}-${String(m + 1).padStart(2, '0')}`])).join('')}${cell(heat === 'nav' ? y.v[0] : y.v[0] - y.v[2])}</tr>`).join('')}</tbody>`
+      ${[...years].reverse().map((y) => `<tr><td>${y.year}</td>${Array.from({ length: 12 }, (_, m) => cell(value[`${y.year}-${String(m + 1).padStart(2, '0')}`])).join('')}${cell(heat === 'nav' ? y.v[0] : y.v[0] - y.v[BASE[heat][1]])}</tr>`).join('')}</tbody>`
   }
 
   function guide() {
@@ -209,7 +211,8 @@
       <li><b>最难受的是红利一路暴涨。</b>2014 到 2015 年，它比红利落后过 26%。</li></ul></section>
       <section class="panel prose"><h2>数据口径</h2><ul>
       <li>${T().live.launch} 上线。之前是回测，之后每天用真实收盘往后算，图上用“上线”标出来。</li>
-      <li>创业板、科创50 和中证红利用含分红的指数，国债和货币用 ETF。单边费用 0.1%，没算基金费、税和滑点。</li>
+      <li>创业板、科创50、中证红利和沪深300 都用含分红的指数，国债和货币用 ETF。单边费用 0.1%，没算基金费、税和滑点。</li>
+      <li>基准有两个，中证红利和沪深300全收益，都不扣费用。</li>
       <li>科创50 从 2020 年 7 月底加入，之前成长全是创业板。</li>
       <li>CR18 原版在 2021 年 8 月以前，是按同一套规则往前推的；之后接它自己的记录。</li>
       <li>指数来自国证和中证，基金来自腾讯和新浪，每个工作日自动更新三次，对不上就停在上一次的数据。</li></ul></section>`

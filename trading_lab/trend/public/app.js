@@ -8,8 +8,8 @@
   const { days, live } = DATA
   const last = days.length - 1
   const dates = days.map((d) => d[0])
-  // 每行：日期、趋势版、中证红利、CR18、五项仓位、偏离、RSI、红利状态、三条均线距离、费用
-  const [NAV, DIV, CR18, W, DEV, RSI, STATE, GATE] = [1, 2, 3, 4, 9, 10, 11, 12]
+  // 每行：日期、趋势版、中证红利、CR18、五项仓位、偏离、RSI、红利状态、三条均线距离、费用、沪深300全收益
+  const [NAV, DIV, CR18, W, DEV, RSI, STATE, GATE, CSI] = [1, 2, 3, 4, 9, 10, 11, 12, 16]
   const assets = [
     { name: '创业板', etf: '159915', c: 'accent' },
     { name: '科创50', etf: '588000', c: 'violet' },
@@ -21,6 +21,7 @@
     { name: '趋势版', k: NAV, c: 'accent' },
     { name: 'CR18 原版', k: CR18, c: 'violet' },
     { name: '中证红利', k: DIV, c: 'orange' },
+    { name: '沪深300全收益', k: CSI, c: 'blue' },
   ]
   const titles = {
     overview: '创业板与红利轮动',
@@ -100,19 +101,21 @@
   }
 
   function metrics() {
-    const [s, c, d] = lines.map((l) => stats(l.k, a, last))
-    const card = (name, value, cls, note) =>
-      `<div class="kpi"><span>${name}</span><b class="${cls}">${value}</b><span>${note}</span></div>`
+    const [s, , d, h] = lines.map((l) => stats(l.k, a, last))
     const long = s.cagr !== null
+    const card = (name, value, cls, note) =>
+      `<div class="kpi"><span>${name}</span><b class="${cls}">${value}</b>${note.map((n) => `<span>${n}</span>`).join('')}</div>`
+    const both = (f) => [`中证红利 ${f(d)}`, `沪深300 ${f(h)}`]
+    const ahead = (x) => (long ? s.cagr - x.cagr : s.gain - x.gain)
     $('metrics').innerHTML =
-      card('趋势版收益', pct(s.gain, 1, true), sign(s.gain), `红利 ${pct(d.gain, 1, true)}`) +
-      card(long ? '年化收益' : '年化收益', long ? pct(s.cagr, 1, true) : '—', long ? sign(s.cagr) : 'muted',
-        long ? `红利 ${pct(d.cagr, 1, true)}` : '不满一年不算') +
-      card(long ? '每年比红利多' : '比红利多', num(long ? s.cagr - d.cagr : s.gain - d.gain, 1) + ' 点',
-        sign(long ? s.cagr - d.cagr : s.gain - d.gain),
-        `CR18 ${num(long ? c.cagr - d.cagr : c.gain - d.gain, 1)} 点`) +
-      card('最大回撤', pct(s.dd), '', `红利 ${pct(d.dd)}`) +
-      card('年化波动', s.vol === null ? '—' : pct(s.vol), s.vol === null ? 'muted' : '', d.vol === null ? '天数太少' : `红利 ${pct(d.vol)}`)
+      card('趋势版收益', pct(s.gain, 1, true), sign(s.gain), both((x) => pct(x.gain, 1, true))) +
+      card('年化收益', long ? pct(s.cagr, 1, true) : '—', long ? sign(s.cagr) : 'muted',
+        long ? both((x) => pct(x.cagr, 1, true)) : ['不满一年不算']) +
+      card(long ? '每年比红利多' : '比红利多', num(ahead(d), 1) + ' 点', sign(ahead(d)),
+        [`比沪深300多 ${num(ahead(h), 1)} 点`]) +
+      card('最大回撤', pct(s.dd), '', both((x) => pct(x.dd))) +
+      card('年化波动', s.vol === null ? '—' : pct(s.vol), s.vol === null ? 'muted' : '',
+        s.vol === null ? ['天数太少'] : both((x) => pct(x.vol)))
     $('period').textContent = `${dates[a]} 至 ${dates[last]}，${last - a} 个交易日`
   }
 
@@ -131,8 +134,13 @@
       options = { fmt: (v) => pct(v), axis: (v) => pct(v, 0) }
     } else if (plot === 'rel') {
       const b = part[0]
-      list = lines.slice(0, 2).map((l) => ({ ...l, v: part.map((d) => d[l.k] / b[l.k] / (d[DIV] / b[DIV])) }))
-      options = { fmt: (v) => v.toFixed(3), axis: (v) => v.toFixed(2), refs: [{ value: 1, c: 'muted', name: '和红利一样' }] }
+      const over = (name, c, k, base) => ({ name, c, v: part.map((d) => d[k] / b[k] / (d[base] / b[base])) })
+      list = [
+        over('趋势版 ÷ 中证红利', 'orange', NAV, DIV),
+        over('趋势版 ÷ 沪深300', 'blue', NAV, CSI),
+        over('CR18 ÷ 中证红利', 'violet', CR18, DIV),
+      ]
+      options = { fmt: (v) => v.toFixed(3), axis: (v) => v.toFixed(2), refs: [{ value: 1, c: 'muted', name: '和基准一样' }] }
     } else {
       list = lines.map((l) => ({ ...l, v: part.map((d) => d[l.k] / part[0][l.k]) }))
       list[0].fill = true
@@ -234,7 +242,7 @@
     render()
   }
 
-  window.Trend = { num, days, dates, live, last, launch, lines, assets, pct, sign, growth, guard, weights, stats, span, find, drawdown, NAV, DIV, CR18, W, DEV, RSI, STATE, GATE, select }
+  window.Trend = { num, days, dates, live, last, launch, lines, assets, pct, sign, growth, guard, weights, stats, span, find, drawdown, NAV, DIV, CR18, CSI, W, DEV, RSI, STATE, GATE, select }
 
   $('asof').textContent = dates[last]
   $('date').min = dates[0]
@@ -262,7 +270,7 @@
   }
   $('export').title = '下载每日净值、仓位和信号（CSV）'
   $('export').onclick = () => {
-    const head = ['交易日', '趋势版净值', '中证红利净值', 'CR18原版净值', ...assets.map((s) => s.name + '仓位'), '510880偏离250日均线', 'RSI14', '红利信号(0卖出 1持有 2认错买回)', '创业板距120日线', '创业板距200日线', '创业板距300日线', '当日费用占比']
+    const head = ['交易日', '趋势版净值', '中证红利净值', 'CR18原版净值', ...assets.map((s) => s.name + '仓位'), '510880偏离250日均线', 'RSI14', '红利信号(0卖出 1持有 2认错买回)', '创业板距120日线', '创业板距200日线', '创业板距300日线', '当日费用占比', '沪深300全收益净值']
     const url = URL.createObjectURL(new Blob(['\ufeff' + [head, ...days].map((r) => r.join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }))
     const link = Object.assign(document.createElement('a'), { href: url, download: `趋势版_${dates[last]}.csv` })
     link.click()
