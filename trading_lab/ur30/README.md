@@ -37,4 +37,4 @@ python3 -m ur30.live --site public        # 同时更新看板数据
 | `public/` | 看板 |
 | `tests/` | 测试 |
 
-看板和趋势版、CR18 共用一个发布流程（`.github/workflows/cr18-pages.yml`），工作日自动更新三次。UR30 取数失败时沿用上一版数据，不影响另外两个。
+看板和 CR18、旧版 CR18 V3 共用一个发布流程（`.github/workflows/cr18-pages.yml`），工作日自动更新三次。UR30 取数失败时沿用上一版数据，不影响另外两个。

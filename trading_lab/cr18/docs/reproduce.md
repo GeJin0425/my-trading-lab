@@ -74,7 +74,7 @@ cd trading_lab/cr18
 
 ## 在线静态看板
 
-[打开 CR18 看板](https://gejin0425.github.io/my-trading-lab/cr18/) · [轮动信号](https://gejin0425.github.io/my-trading-lab/cr18/#signals) · [调仓明细](https://gejin0425.github.io/my-trading-lab/cr18/#ledger) · [收益分析](https://gejin0425.github.io/my-trading-lab/cr18/#returns)
+[打开 CR18 看板](https://gejin0425.github.io/my-trading-lab/cr18-v3/) · [轮动信号](https://gejin0425.github.io/my-trading-lab/cr18-v3/#signals) · [调仓明细](https://gejin0425.github.io/my-trading-lab/cr18-v3/#ledger) · [收益分析](https://gejin0425.github.io/my-trading-lab/cr18-v3/#returns)
 
 ### 每日更新
 

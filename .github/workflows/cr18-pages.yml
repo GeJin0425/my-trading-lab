@@ -73,7 +73,7 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # 趋势版 is the home page and must succeed. CR18 only feeds its own page.
+  # CR18 (trading_lab/trend) is the home page and must succeed. The older V3 (trading_lab/cr18) only feeds its own page.
   build:
     needs: ur30
     if: ${{ !cancelled() && github.ref == 'refs/heads/master' }}
@@ -98,11 +98,11 @@ jobs:
             /trading_lab/trend/
             /trading_lab/cr18/
 
-      - name: Verify the frozen 趋势版 backtest and rules
+      - name: Verify the frozen CR18 backtest and rules
         working-directory: trading_lab/trend
         run: python3 -m unittest discover -s tests -q
 
-      - name: Update CR18, or keep its archived closes
+      - name: Update CR18 V3, or keep its archived closes
         working-directory: trading_lab/cr18
         run: |
           update() {
@@ -112,7 +112,7 @@ jobs:
               && { python3 -u -m live.update || { sleep 60; python3 -u -m live.update; }; }
           }
           if ! update; then
-            echo "::warning::CR18 did not update. Its page stops at the last archived close."
+            echo "::warning::CR18 V3 did not update. Its page stops at the last archived close."
             python3 -m live.update --offline || {
               mkdir -p build/live
               cp public/data.js build/live/data.js
@@ -120,7 +120,7 @@ jobs:
             }
           fi
 
-      - name: Update 趋势版 with completed sessions
+      - name: Update CR18 with completed sessions
         working-directory: trading_lab/trend
         run: |
           for attempt in 1 2 3; do
@@ -170,7 +170,7 @@ jobs:
           common = {"index.html", "mark.svg", "style.css", "data.js", "app.js"}
           pages = [
               ("", Path("trend/public"), common | {"charts.js", "views.js"}, Path("trend/build/data.js")),
-              ("cr18", Path("cr18/public"),
+              ("cr18-v3", Path("cr18/public"),
                common | {"signals.js", "charts.js", "returns.js", "ledger.js"},
                Path("cr18/build/live/data.js")),
           ]
@@ -199,6 +199,12 @@ jobs:
                   tag = sha256((target / folder / name).read_bytes()).hexdigest()[:10]
                   text = text.replace(f'"{name}"', f'"{name}?v={tag}"')
               page.write_text(text, encoding="utf-8")
+          # Links saved while V3 lived at /cr18/ now open the current CR18.
+          (target / "cr18").mkdir()
+          (target / "cr18/index.html").write_text(
+              '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>CR18</title>'
+              '<meta http-equiv="refresh" content="0;url=../"><a href="../">CR18 看板</a></html>\n',
+              encoding="utf-8")
           PY
           for script in $(find "$stage" -name '*.js'); do
             node --check "$script"
@@ -250,8 +256,8 @@ jobs:
                                 content=base64.b64encode(payload).decode())))
           PY
           }
-          save trend "趋势版" trading_lab/trend/records.json
-          save cr18 "CR18" trading_lab/cr18/live/records.json
+          save trend "CR18" trading_lab/trend/records.json
+          save cr18 "CR18 V3" trading_lab/cr18/live/records.json
 
   deploy:
     needs: [build, archive]

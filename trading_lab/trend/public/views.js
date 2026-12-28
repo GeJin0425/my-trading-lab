@@ -160,13 +160,13 @@
     })
     $('view-returns').innerHTML = `<section class="panel"><div class="panelhead"><h2>${years.length} 个年份里，${wins(1)} 个跑赢红利，${wins(2)} 个跑赢沪深300</h2><div class="legend">${t.lines.map((l) => `<span><i style="background:var(--${l.c})"></i>${l.name}</span>`).join('')}</div></div>
         <div class="scroll"><div class="graph" style="height:300px;min-width:820px"><svg viewBox="0 0 ${w} ${h}" role="img" aria-label="每年收益">${bars}<path d="M0 ${base}H${w}" stroke="var(--muted)"/></svg></div></div>
-        <p class="why">年份下面是趋势版当年的收益。</p></section>
+        <p class="why">年份下面是 CR18 当年的收益。</p></section>
       <div class="grid start"><section class="panel"><h2>分段成绩</h2><div class="scroll"><table><thead><tr><th>时间</th><th class="left">策略</th><th>累计</th><th>年化</th><th>最大回撤</th></tr></thead><tbody>
         ${rows.map((r) => `<tr><td>${r.name}</td><td class="left"><i class="key" style="background:var(--${r.l.c})"></i>${r.l.name}</td><td>${t.pct(r.s.gain, 1, true)}</td><td>${r.s.cagr === null ? '—' : t.pct(r.s.cagr, 1, true)}</td><td>${t.pct(r.s.dd)}</td></tr>`).join('')}</tbody></table></div></section>
       <section class="panel"><h2>拿多久才容易跑赢</h2><div class="scroll"><table><thead><tr><th>持有</th><th>跑赢红利</th><th>最差每年</th><th>跑赢沪深300</th><th>最差每年</th></tr></thead><tbody>
         ${hold.map((x) => `<tr><td>${x.n} 年</td>${x.by.map((r) => `<td><b>${t.pct(r.win, 0)}</b></td><td>${t.pct(r.worst, 1, true)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
         <p class="why">从历史上每一天买入算起，看拿满这么久以后有没有跑赢。“最差每年”是运气最差的那一次，平均每年落后多少。大部分是回测，不是真实成绩。</p></section></div>
-      <section class="panel"><div class="panelhead"><h2>每月收益</h2><div class="seg" id="heats"><button data-h="nav">趋势版</button><button data-h="rel">比红利多</button><button data-h="csi">比沪深300多</button></div></div><div class="scroll"><table class="heat" id="heat"></table></div></section>`
+      <section class="panel"><div class="panelhead"><h2>每月收益</h2><div class="seg" id="heats"><button data-h="nav">CR18</button><button data-h="rel">比红利多</button><button data-h="csi">比沪深300多</button></div></div><div class="scroll"><table class="heat" id="heat"></table></div></section>`
     for (const b of $('heats').children) {
       b.setAttribute('aria-pressed', b.dataset.h === heat)
       b.onclick = () => {

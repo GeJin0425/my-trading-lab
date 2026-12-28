@@ -1,7 +1,7 @@
-"""抓取已收盘行情，重算趋势版，生成看板数据。在 trading_lab/trend 下运行。
+"""抓取已收盘行情，重算 CR18 趋势版，生成看板数据。在 trading_lab/trend 下运行。
 
-行情接口和交易日历沿用 CR18 的 live 包。每天的收盘记录单独存在 records.json，
-所以 CR18 的成分宽度取不到时，趋势版照常更新。
+行情接口和交易日历沿用旧版 CR18 V3 的 live 包。每天的收盘记录单独存在 records.json，
+所以旧版的成分宽度取不到时，这里照常更新。
 """
 
 import argparse
@@ -40,7 +40,7 @@ def csi300():
 
 
 def anchor():
-    """BASE 当天的收盘，用来检查第一条新记录。基金价格取自 CR18 的归档。"""
+    """BASE 当天的收盘，用来检查第一条新记录。基金价格取自旧版 V3 的归档。"""
     with (S.DATA / "history.csv").open(encoding="utf-8", newline="") as f:
         last = list(csv.DictReader(f))[-1]
     with (CR18 / "data/etf/prices.csv").open(encoding="utf-8-sig", newline="") as f:
@@ -123,7 +123,7 @@ def refresh(records, target, indices=None, funds=None):
 
 
 def extend(market, records):
-    """国债 ETF 分红按开盘价再投资，货币 ETF 按收盘价，和 CR18 一致。"""
+    """国债 ETF 分红按开盘价再投资，货币 ETF 按收盘价，和旧版 V3 一致。"""
     before = anchor()["funds"]
     for r in records:
         f, level = r["funds"], {}
@@ -240,7 +240,7 @@ def serialize(records):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="更新趋势版收盘数据")
+    parser = argparse.ArgumentParser(description="更新 CR18 收盘数据")
     parser.add_argument("--offline", action="store_true", help="只用已归档的收盘重算，不联网")
     parser.add_argument("--out", type=Path, default=ROOT / "build")
     args = parser.parse_args()
@@ -255,7 +255,7 @@ def main():
     (args.out / "records.json").write_text(serialize(records), encoding="utf-8")
     (args.out / "data.js").write_text(render(data), encoding="utf-8")
     last, live = data["days"][-1], data["live"]
-    print(f"### 趋势版 · {last[0]} 收盘\n")
+    print(f"### CR18 · {last[0]} 收盘\n")
     print(f"净值 {last[1]:.4f} · 成长 {last[4] + last[5]:.1%} · 红利 {last[6]:.1%} · "
           f"防守 {last[7] + last[8]:.1%}\n")
     if live["pending"]:

@@ -8,7 +8,7 @@
   const { days, live } = DATA
   const last = days.length - 1
   const dates = days.map((d) => d[0])
-  // 每行：日期、趋势版、中证红利、沪深300全收益、五项仓位、偏离、RSI、红利状态、三条均线距离、费用、
+  // 每行：日期、CR18、中证红利、沪深300全收益、五项仓位、偏离、RSI、红利状态、三条均线距离、费用、
   // 5 天涨幅、急涨门槛、急涨是否有效
   const [NAV, DIV, CSI, W, DEV, RSI, STATE, GATE, GAIN, NEED, SURGE] = [1, 2, 3, 4, 9, 10, 11, 12, 16, 17, 18]
   const assets = [
@@ -19,12 +19,12 @@
     { name: '货币基金', etf: '511880', c: 'cash' },
   ]
   const lines = [
-    { name: '趋势版', k: NAV, c: 'accent' },
+    { name: 'CR18', k: NAV, c: 'accent' },
     { name: '中证红利', k: DIV, c: 'orange' },
     { name: '沪深300全收益', k: CSI, c: 'blue' },
   ]
   const titles = {
-    overview: '创业板与红利轮动',
+    overview: '中国轮动 18',
     signals: '信号',
     ledger: '调仓记录',
     returns: '收益分析',
@@ -108,7 +108,7 @@
     const both = (f) => [`中证红利 ${f(d)}`, `沪深300 ${f(h)}`]
     const ahead = (x) => (long ? s.cagr - x.cagr : s.gain - x.gain)
     $('metrics').innerHTML =
-      card('趋势版收益', pct(s.gain, 1, true), sign(s.gain), both((x) => pct(x.gain, 1, true))) +
+      card('CR18 收益', pct(s.gain, 1, true), sign(s.gain), both((x) => pct(x.gain, 1, true))) +
       card('年化收益', long ? pct(s.cagr, 1, true) : '—', long ? sign(s.cagr) : 'muted',
         long ? both((x) => pct(x.cagr, 1, true)) : ['不满一年不算']) +
       card(long ? '每年比红利多' : '比红利多', num(ahead(d), 1) + ' 点', sign(ahead(d)),
@@ -136,8 +136,8 @@
       const b = part[0]
       const over = (name, c, k, base) => ({ name, c, v: part.map((d) => d[k] / b[k] / (d[base] / b[base])) })
       list = [
-        over('趋势版 ÷ 中证红利', 'orange', NAV, DIV),
-        over('趋势版 ÷ 沪深300', 'blue', NAV, CSI),
+        over('CR18 ÷ 中证红利', 'orange', NAV, DIV),
+        over('CR18 ÷ 沪深300', 'blue', NAV, CSI),
       ]
       options = { fmt: (v) => v.toFixed(3), axis: (v) => v.toFixed(2), refs: [{ value: 1, c: 'muted', name: '和基准一样' }] }
     } else {
@@ -208,7 +208,8 @@
     for (const t of $('tabs').children)
       t.hash === '#' + tab ? t.setAttribute('aria-current', 'page') : t.removeAttribute('aria-current')
     $('title').textContent = titles[tab]
-    document.title = tab === 'overview' ? '趋势版 · 创业板与红利轮动' : `${titles[tab]} · 趋势版`
+    $('edition').hidden = tab !== 'overview'
+    document.title = tab === 'overview' ? 'CR18 · 中国轮动 18 ｜ 趋势版' : `${titles[tab]} · CR18`
     $('cal').hidden = !['overview', 'signals'].includes(tab)
     if (tab === 'overview') {
       press('ranges', 'r', range)
@@ -269,9 +270,9 @@
   }
   $('export').title = '下载每日净值、仓位和信号（CSV）'
   $('export').onclick = () => {
-    const head = ['交易日', '趋势版净值', '中证红利净值', '沪深300全收益净值', ...assets.map((s) => s.name + '仓位'), '510880偏离250日均线', 'RSI14', '红利信号(0卖出 1持有 2认错买回)', '创业板距120日线', '创业板距200日线', '创业板距300日线', '当日费用占比', '创业板5天涨幅', '急涨门槛', '急涨有效']
+    const head = ['交易日', 'CR18净值', '中证红利净值', '沪深300全收益净值', ...assets.map((s) => s.name + '仓位'), '510880偏离250日均线', 'RSI14', '红利信号(0卖出 1持有 2认错买回)', '创业板距120日线', '创业板距200日线', '创业板距300日线', '当日费用占比', '创业板5天涨幅', '急涨门槛', '急涨有效']
     const url = URL.createObjectURL(new Blob(['\ufeff' + [head, ...days].map((r) => r.join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }))
-    const link = Object.assign(document.createElement('a'), { href: url, download: `趋势版_${dates[last]}.csv` })
+    const link = Object.assign(document.createElement('a'), { href: url, download: `CR18_趋势版_${dates[last]}.csv` })
     link.click()
     setTimeout(() => URL.revokeObjectURL(url), 5000)
   }

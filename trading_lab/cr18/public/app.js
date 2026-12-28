@@ -333,7 +333,7 @@
       else el.removeAttribute('aria-current')
     }
     $('title').textContent = views[tab]
-    document.title = `${views[tab]} · CR18 进取增强 V3`
+    document.title = `${views[tab]} · CR18 V3 旧版`
     $('cal').hidden = ['guide', 'returns'].includes(tab)
     if (tab === 'overview') {
       mix(days[i])

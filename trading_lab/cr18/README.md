@@ -1,10 +1,10 @@
 # CR18 ｜ 进取增强 V3
 
-> 2026 年 12 月 28 日起，主策略换成[趋势版](../trend/)。CR18 仍按原规则每天更新。
+> 2026 年 12 月 28 日起，CR18 换成[趋势版](../trend/)。这里是旧版 V3，仍按原规则每天更新。
 
 **每月确定成长仓，每天检查红利信号。** 这套 A 股轮动策略在创业板指和科创50之间选择成长资产，在上证红利与三只防守基金之间切换其余预算。18 代表组合年化波动目标。
 
-[CR18 在线看板](https://gejin0425.github.io/my-trading-lab/cr18/) · [策略手册](docs/strategy.md) · [六页 PDF](docs/CR18-V3.pdf) · [交互看板](dashboard/README.md) · [逐日仓位](data/reference/daily.csv) · [数据与复算](docs/reproduce.md) · [Change Log](archive/CHANGELOG.md)
+[CR18 在线看板](https://gejin0425.github.io/my-trading-lab/cr18-v3/) · [策略手册](docs/strategy.md) · [六页 PDF](docs/CR18-V3.pdf) · [交互看板](dashboard/README.md) · [逐日仓位](data/reference/daily.csv) · [数据与复算](docs/reproduce.md) · [Change Log](archive/CHANGELOG.md)
 
 ![CR18 V3 和沪深 300 全收益的净值、回撤与历史表现](docs/assets/cr18.svg)
 
@@ -16,7 +16,7 @@
 
 | 想做的事 | 入口 |
 |---|---|
-| 在线复盘与核算收益来源 | 打开[CR18 在线看板](https://gejin0425.github.io/my-trading-lab/cr18/)，在收益分析中选择月份，点“总览查看”核对各资产贡献和交易费用 |
+| 在线复盘与核算收益来源 | 打开[CR18 在线看板](https://gejin0425.github.io/my-trading-lab/cr18-v3/)，在收益分析中选择月份，点“总览查看”核对各资产贡献和交易费用 |
 | 看懂上一次调仓 | [策略手册](docs/strategy.md)用 11 月 30 日和 12 月 1 日说明信号日与执行日 |
 | 拖动日期，核对每一天持有什么 | 下载项目后打开 [dashboard/index.html](dashboard/index.html)，可切换深浅主题、展开持仓并导出 CSV |
 | 确认信号是怎样算出的 | [输入来源与计算规则](docs/signals.md)涵盖成分样本、复权、宽度与波动率 |
