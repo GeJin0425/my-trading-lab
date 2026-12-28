@@ -23,7 +23,6 @@ from live.calendar_cn import CN, following, latest, sessions  # noqa: E402
 
 BASE = "2026-12-25"  # history.csv 的最后一天，之后全部来自 records.json
 LAUNCH = "2026-12-28"  # 上线日。之前是回测，之后是新数据
-CR18_JOIN = "2021-08-02"
 INDEX = ("399606", "000688CNY01", "H00922")  # 参与计算
 BENCH = "H00300"  # 沪深300全收益，只做基准
 CODES = (*INDEX, BENCH)
@@ -143,16 +142,6 @@ def script(path, prefix):
     return json.loads(text.removeprefix(prefix).removesuffix(";"))
 
 
-def cr18_line(path):
-    """CR18 原版净值：2021 年 8 月前是按同一套规则往前推的，之后接它自己的记录。"""
-    with (S.DATA / "cr18_before_2021.csv").open(encoding="utf-8", newline="") as f:
-        nav = {r["交易日"]: float(r["净值"]) for r in csv.DictReader(f)}
-    join = nav[CR18_JOIN]
-    for row in script(path, "const DATA=")["days"]:
-        nav[row[0]] = join * row[1]
-    return nav
-
-
 def check_provisional(market, surge):
     """临时点位只有两位小数，离均线或急涨门槛太近时，等正式点位。"""
     i, price, room = len(market.dates) - 1, market.growth[-1], 2 * TWO_DECIMALS
@@ -188,7 +177,7 @@ def triggers(market, row):
     return {k: r6(v) for k, v in price.items()}
 
 
-def payload(records, now, cr18):
+def payload(records, now):
     target = records[-1]["day"] if records else BASE
     validate(records, target)
     require(target <= latest(now), "行情还没收盘")
@@ -199,22 +188,19 @@ def payload(records, now, cr18):
     month_end = upcoming[:7] != target[:7]
     origin = records[-1]["origin"] if records else "cnindex"
     result = S.replay(market, month_end)
-    before = S.replay(market, month_end, early=False)["days"]
     if origin == "tencent":
         check_provisional(market, result["surge"])
-    other = cr18_line(cr18)
     bench = csi300() | {r["day"]: r["indices"][BENCH] for r in records}
     base = result["days"][0]
-    d0, last_cr18, rows = market.dividend[base["i"]], None, []
-    for x, old in zip(result["days"], before, strict=True):
+    d0, rows = market.dividend[base["i"]], []
+    for x in result["days"]:
         i, s, up = x["i"], result["signal"][x["i"]], result["surge"][x["i"]]
-        last_cr18 = other.get(x["day"], last_cr18)
         gate = [market.growth[i] / S.average(market.growth, i, n) - 1 for n in S.GATES]
         rows.append([
-            x["day"], r6(x["nav"]), r6(market.dividend[i] / d0), r6(last_cr18),
+            x["day"], r6(x["nav"]), r6(market.dividend[i] / d0),
+            r6(bench[x["day"]] / bench[base["day"]]),
             *(round(w, 6) for w in x["weights"]), r6(s["dev"]), round(s["rsi"], 2), s["state"],
             *(round(g, 5) for g in gate), round(x["cost"], 8),
-            r6(bench[x["day"]] / bench[base["day"]]), r6(old["nav"]),
             round(up["gain"], 5), round(up["need"], 5), int(up["on"]),
         ])
     executed = {t["signal"]: t["exec"] for t in result["trades"]}
@@ -235,7 +221,6 @@ def payload(records, now, cr18):
         asof=target, next=upcoming, launch=LAUNCH, origin=origin, monthEnd=month_end,
         nextMonthEnd=month_close(upcoming),
         updated=now.astimezone(CN).isoformat(timespec="minutes"),
-        cr18=max(d for d in other if d <= target),
         pending=pending and dict(why=pending["why"], weights=[r6(w) for w in pending["weights"]]),
         price=triggers(market, result["signal"][-1]),
     )
@@ -257,8 +242,6 @@ def serialize(records):
 def main():
     parser = argparse.ArgumentParser(description="更新趋势版收盘数据")
     parser.add_argument("--offline", action="store_true", help="只用已归档的收盘重算，不联网")
-    parser.add_argument("--cr18", type=Path, default=CR18 / "public/data.js",
-                        help="CR18 看板数据，用来画对比线")
     parser.add_argument("--out", type=Path, default=ROOT / "build")
     args = parser.parse_args()
     now = datetime.now(CN)
@@ -267,7 +250,7 @@ def main():
         target = latest(now)
         print(f"北京时间 {now:%Y-%m-%d %H:%M} · 应更新到 {target}", flush=True)
         records = refresh(records, target)
-    data = payload(records, now, args.cr18)
+    data = payload(records, now)
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "records.json").write_text(serialize(records), encoding="utf-8")
     (args.out / "data.js").write_text(render(data), encoding="utf-8")
@@ -281,8 +264,6 @@ def main():
               f"{w[0] + w[1]:.1%} · 红利 {w[2]:.1%} · 防守 {w[3] + w[4]:.1%}")
     else:
         print(f"{live['next']} 不用调仓")
-    if live["cr18"] != last[0]:
-        print(f"\nCR18 对比线只到 {live['cr18']}")
 
 
 if __name__ == "__main__":

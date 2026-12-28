@@ -31,9 +31,6 @@ class Frozen(unittest.TestCase):
             peak = max(peak, x)
             worst = min(worst, x / peak - 1)
         self.assertAlmostEqual(worst, -0.2715, 4)
-        old = S.replay(self.market, False, early=False)
-        self.assertAlmostEqual(old["days"][-1]["nav"], 9.315961881945, 9)
-        self.assertEqual(len(old["trades"]), 145)
 
     def test_weights_add_up_and_respect_limits(self):
         for d in self.days:
@@ -204,32 +201,29 @@ class Closes(unittest.TestCase):
     def test_month_end_order_waits_for_the_next_session(self):
         now = datetime(2027, 1, 8, 20, tzinfo=U.CN)
         until = [r for r in self.records if r["day"] <= "2026-12-31"]
-        data = U.payload(until, now, U.CR18 / "public/data.js")
+        data = U.payload(until, now)
         self.assertTrue(data["live"]["monthEnd"])
         self.assertEqual(data["live"]["next"], "2027-01-04")
         self.assertEqual(data["months"][-1]["signal"], "2026-12-31")
         self.assertFalse(any(t["exec"] > "2026-12-31" for t in data["trades"]))
-        more = U.payload(self.records, now, U.CR18 / "public/data.js")
+        more = U.payload(self.records, now)
         n = len(data["days"])
-        self.assertEqual([d[:3] + d[4:] for d in more["days"][:n]],
-                         [d[:3] + d[4:] for d in data["days"]])
-        self.assertEqual(more["live"]["cr18"], U.BASE)
+        self.assertEqual([d for d in more["days"][:n]],
+                         [d for d in data["days"]])
 
     def test_an_unfinished_session_is_refused(self):
         with self.assertRaises(ValueError):
-            U.payload(self.records, datetime(2027, 1, 8, 14, tzinfo=U.CN), U.CR18 / "public/data.js")
+            U.payload(self.records, datetime(2027, 1, 8, 14, tzinfo=U.CN))
 
 
 class Site(unittest.TestCase):
     def test_published_data_starts_with_the_frozen_backtest(self):
         data = U.script(ROOT / "public/data.js", "const DATA=")
         days = S.replay(S.load(), False)["days"]
-        old = S.replay(S.load(), False, early=False)["days"]
-        for row, d, before in zip(data["days"], days, old):
+        for row, d in zip(data["days"], days):
             self.assertEqual(row[0], d["day"])
-            self.assertAlmostEqual(row[17], before["nav"], 5)
             self.assertAlmostEqual(row[1], d["nav"], 5)
-            self.assertEqual(len(row), 21)
+            self.assertEqual(len(row), 19)
         self.assertEqual(set(data), {"days", "months", "trades", "live"})
         self.assertGreaterEqual(data["days"][-1][0], U.BASE)
 
@@ -240,7 +234,7 @@ class Site(unittest.TestCase):
         level = dict(zip(m.dates, m.dividend))
         for day in ("2015-06-12", "2018-12-28", U.BASE):
             self.assertAlmostEqual(rows[day][2], level[day] / level[S.START], 5)
-            self.assertAlmostEqual(rows[day][16], broad[day] / broad[S.START], 5)
+            self.assertAlmostEqual(rows[day][3], broad[day] / broad[S.START], 5)
 
     def test_page_only_loads_its_own_files(self):
         page = (ROOT / "public/index.html").read_text(encoding="utf-8")

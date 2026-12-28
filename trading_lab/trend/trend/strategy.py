@@ -205,11 +205,8 @@ def allocate(day, growth, dividend):
     return [growth * (1 - star), growth * star, dividend, bond, rest - bond]
 
 
-def replay(m, last_is_month_end, start=START, fee=FEE, early=True):
-    """从头逐日记账。先按收盘估值，再执行上一交易日的指令，最后看当天的新信号。
-
-    early=False 是没有提前定仓的旧规则，只用来画对照线。
-    """
+def replay(m, last_is_month_end, start=START, fee=FEE):
+    """从头逐日记账。先按收盘估值，再执行上一交易日的指令，最后看当天的新信号。"""
     signal = dividend_signal(m.red)
     surge = surge_signal(m.growth)
     first = next(i for i, d in enumerate(m.dates) if d >= start)
@@ -243,9 +240,9 @@ def replay(m, last_is_month_end, start=START, fee=FEE, early=True):
 
         month_end = last_is_month_end if i + 1 == len(m.dates) else m.dates[i + 1][:7] != day[:7]
         why = []
-        ahead = early_reason(m, i, surge) if early and not month_end else None
+        ahead = early_reason(m, i, surge) if not month_end else None
         if month_end or ahead:
-            budget = month_plan(m, i, early and surge[i]["on"])
+            budget = month_plan(m, i, surge[i]["on"])
             budget["why"] = ahead or "月底定仓"
             plans.append(budget)
             why.append(budget["why"])

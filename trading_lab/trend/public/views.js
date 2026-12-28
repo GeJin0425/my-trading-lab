@@ -128,10 +128,10 @@
     const step = w / years.length
     const bars = years
       .map((y, k) => {
-        const x = k * step + step * 0.1
-        const bw = step * 0.2
+        const x = k * step + step * 0.13
+        const bw = step * 0.25
         const label = y.year + (y.year === t.dates[t.last].slice(0, 4) ? ' 至今' : '')
-        return y.v.slice(0, 4).map((v, j) => `<rect x="${x + j * bw}" y="${v > 0 ? base - v * scale : base}" width="${bw - 2}" height="${Math.max(1, Math.abs(v) * scale)}" rx="2" fill="var(--${t.lines[j].c})"><title>${y.year} ${t.lines[j].name} ${t.pct(v, 1, true)}</title></rect>`).join('') +
+        return y.v.map((v, j) => `<rect x="${x + j * bw}" y="${v > 0 ? base - v * scale : base}" width="${bw - 2}" height="${Math.max(1, Math.abs(v) * scale)}" rx="2" fill="var(--${t.lines[j].c})"><title>${y.year} ${t.lines[j].name} ${t.pct(v, 1, true)}</title></rect>`).join('') +
           `<text x="${k * step + step / 2}" y="${h - 24}" text-anchor="middle">${label}</text><text x="${k * step + step / 2}" y="${h - 6}" text-anchor="middle" class="flag">${t.pct(y.v[0], 0, true)}</text>`
       })
       .join('')
@@ -158,7 +158,7 @@
       }
       return { n, by: [against(t.DIV), against(t.CSI)] }
     })
-    $('view-returns').innerHTML = `<section class="panel"><div class="panelhead"><h2>${years.length} 个年份里，${wins(2)} 个跑赢红利，${wins(3)} 个跑赢沪深300</h2><div class="legend">${t.lines.slice(0, 4).map((l) => `<span><i style="background:var(--${l.c})"></i>${l.name}</span>`).join('')}</div></div>
+    $('view-returns').innerHTML = `<section class="panel"><div class="panelhead"><h2>${years.length} 个年份里，${wins(1)} 个跑赢红利，${wins(2)} 个跑赢沪深300</h2><div class="legend">${t.lines.map((l) => `<span><i style="background:var(--${l.c})"></i>${l.name}</span>`).join('')}</div></div>
         <div class="scroll"><div class="graph" style="height:300px;min-width:820px"><svg viewBox="0 0 ${w} ${h}" role="img" aria-label="每年收益">${bars}<path d="M0 ${base}H${w}" stroke="var(--muted)"/></svg></div></div>
         <p class="why">年份下面是趋势版当年的收益。</p></section>
       <div class="grid start"><section class="panel"><h2>分段成绩</h2><div class="scroll"><table><thead><tr><th>时间</th><th class="left">策略</th><th>累计</th><th>年化</th><th>最大回撤</th></tr></thead><tbody>
@@ -178,7 +178,7 @@
     heatmap(years)
   }
   function heatmap(years) {
-    const BASE = { rel: [T().DIV, 2], csi: [T().CSI, 3] }
+    const BASE = { rel: [T().DIV, 1], csi: [T().CSI, 2] }
     const t = T()
     const ends = {}
     t.dates.forEach((d, j) => (ends[d.slice(0, 7)] = j))
@@ -221,8 +221,6 @@
       <li>创业板、科创50、中证红利和沪深300 都用含分红的指数，国债和货币用 ETF。单边费用 0.1%，没算基金费、税和滑点。</li>
       <li>基准有两个，中证红利和沪深300全收益，都不扣费用。</li>
       <li>科创50 从 2020 年 7 月底加入，之前成长全是创业板。</li>
-      <li>CR18 原版在 2021 年 8 月以前，是按同一套规则往前推的；之后接它自己的记录。</li>
-      <li>“旧规则”是没有提前定仓的趋势版，留着看新规则有没有用。</li>
       <li>指数来自国证和中证，基金来自腾讯和新浪，每个工作日自动更新三次，对不上就停在上一次的数据。</li></ul></section>`
   }
   window.TrendViews = { growthCard, dividendCard, signals, ledger, returns, guide }

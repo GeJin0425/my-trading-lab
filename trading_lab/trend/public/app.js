@@ -8,9 +8,9 @@
   const { days, live } = DATA
   const last = days.length - 1
   const dates = days.map((d) => d[0])
-  // 每行：日期、趋势版、中证红利、CR18、五项仓位、偏离、RSI、红利状态、三条均线距离、费用、沪深300全收益、旧规则净值、
+  // 每行：日期、趋势版、中证红利、沪深300全收益、五项仓位、偏离、RSI、红利状态、三条均线距离、费用、
   // 5 天涨幅、急涨门槛、急涨是否有效
-  const [NAV, DIV, CR18, W, DEV, RSI, STATE, GATE, CSI, OLD, GAIN, NEED, SURGE] = [1, 2, 3, 4, 9, 10, 11, 12, 16, 17, 18, 19, 20]
+  const [NAV, DIV, CSI, W, DEV, RSI, STATE, GATE, GAIN, NEED, SURGE] = [1, 2, 3, 4, 9, 10, 11, 12, 16, 17, 18]
   const assets = [
     { name: '创业板', etf: '159915', c: 'accent' },
     { name: '科创50', etf: '588000', c: 'violet' },
@@ -20,10 +20,8 @@
   ]
   const lines = [
     { name: '趋势版', k: NAV, c: 'accent' },
-    { name: 'CR18 原版', k: CR18, c: 'violet' },
     { name: '中证红利', k: DIV, c: 'orange' },
     { name: '沪深300全收益', k: CSI, c: 'blue' },
-    { name: '旧规则', k: OLD, c: 'cash' },
   ]
   const titles = {
     overview: '创业板与红利轮动',
@@ -103,7 +101,7 @@
   }
 
   function metrics() {
-    const [s, , d, h] = lines.map((l) => stats(l.k, a, last))
+    const [s, d, h] = lines.map((l) => stats(l.k, a, last))
     const long = s.cagr !== null
     const card = (name, value, cls, note) =>
       `<div class="kpi"><span>${name}</span><b class="${cls}">${value}</b>${note.map((n) => `<span>${n}</span>`).join('')}</div>`
@@ -140,8 +138,6 @@
       list = [
         over('趋势版 ÷ 中证红利', 'orange', NAV, DIV),
         over('趋势版 ÷ 沪深300', 'blue', NAV, CSI),
-        over('CR18 ÷ 中证红利', 'violet', CR18, DIV),
-        over('趋势版 ÷ 旧规则', 'cash', NAV, OLD),
       ]
       options = { fmt: (v) => v.toFixed(3), axis: (v) => v.toFixed(2), refs: [{ value: 1, c: 'muted', name: '和基准一样' }] }
     } else {
@@ -245,7 +241,7 @@
     render()
   }
 
-  window.Trend = { num, days, dates, live, last, launch, lines, assets, pct, sign, growth, guard, weights, stats, span, find, drawdown, NAV, DIV, CR18, CSI, W, DEV, RSI, STATE, GATE, GAIN, NEED, SURGE, select }
+  window.Trend = { num, days, dates, live, last, launch, lines, assets, pct, sign, growth, guard, weights, stats, span, find, drawdown, NAV, DIV, CSI, W, DEV, RSI, STATE, GATE, GAIN, NEED, SURGE, select }
 
   $('asof').textContent = dates[last]
   $('date').min = dates[0]
@@ -273,7 +269,7 @@
   }
   $('export').title = '下载每日净值、仓位和信号（CSV）'
   $('export').onclick = () => {
-    const head = ['交易日', '趋势版净值', '中证红利净值', 'CR18原版净值', ...assets.map((s) => s.name + '仓位'), '510880偏离250日均线', 'RSI14', '红利信号(0卖出 1持有 2认错买回)', '创业板距120日线', '创业板距200日线', '创业板距300日线', '当日费用占比', '沪深300全收益净值', '旧规则净值', '创业板5天涨幅', '急涨门槛', '急涨有效']
+    const head = ['交易日', '趋势版净值', '中证红利净值', '沪深300全收益净值', ...assets.map((s) => s.name + '仓位'), '510880偏离250日均线', 'RSI14', '红利信号(0卖出 1持有 2认错买回)', '创业板距120日线', '创业板距200日线', '创业板距300日线', '当日费用占比', '创业板5天涨幅', '急涨门槛', '急涨有效']
     const url = URL.createObjectURL(new Blob(['\ufeff' + [head, ...days].map((r) => r.join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }))
     const link = Object.assign(document.createElement('a'), { href: url, download: `趋势版_${dates[last]}.csv` })
     link.click()

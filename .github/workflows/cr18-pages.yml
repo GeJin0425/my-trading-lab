@@ -73,7 +73,7 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # 趋势版 is the home page and must succeed. CR18 only supplies the comparison line and its old page.
+  # 趋势版 is the home page and must succeed. CR18 only feeds its own page.
   build:
     needs: ur30
     if: ${{ !cancelled() && github.ref == 'refs/heads/master' }}
@@ -112,7 +112,7 @@ jobs:
               && { python3 -u -m live.update || { sleep 60; python3 -u -m live.update; }; }
           }
           if ! update; then
-            echo "::warning::CR18 did not update. Its line stops at the last archived close."
+            echo "::warning::CR18 did not update. Its page stops at the last archived close."
             python3 -m live.update --offline || {
               mkdir -p build/live
               cp public/data.js build/live/data.js
@@ -124,7 +124,7 @@ jobs:
         working-directory: trading_lab/trend
         run: |
           for attempt in 1 2 3; do
-            if python3 -u -m trend.update --cr18 ../cr18/build/live/data.js | tee "$RUNNER_TEMP/trend.md"; then
+            if python3 -u -m trend.update | tee "$RUNNER_TEMP/trend.md"; then
               cat "$RUNNER_TEMP/trend.md" >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi

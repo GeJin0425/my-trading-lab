@@ -20,7 +20,7 @@ QQQ 按波动率调整倍数，相对伯克希尔偏贵时换入一部分伯克�
 
 [CR18 在线看板](https://gejin0425.github.io/my-trading-lab/cr18/)　·　[进入项目](trading_lab/cr18/)　·　[策略手册](trading_lab/cr18/docs/strategy.md)　·　[PDF](trading_lab/cr18/docs/CR18-V3.pdf)
 
-原来的主策略。仍按原规则每天更新，用来和趋势版对照。
+原来的主策略。仍按原规则每天更新。
 
 ## 研究目录
 
