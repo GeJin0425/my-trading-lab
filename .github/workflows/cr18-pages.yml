@@ -161,6 +161,7 @@ jobs:
         run: |
           stage="$(mktemp -d "$RUNNER_TEMP/pages.XXXXXXXX")"
           python3 - "$stage" "$RUNNER_TEMP/ur30-site" <<'PY'
+          from hashlib import sha256
           from pathlib import Path
           from shutil import copyfile
           import sys
@@ -189,6 +190,15 @@ jobs:
                   if item.is_symlink() or not item.is_file() or item.stat().st_nlink != 1:
                       raise SystemExit(f"Expected a regular, unlinked file: {item}")
                   copyfile(item, target / folder / name)
+              # Name each version by its content, so a cached script never meets newer data.
+              page = target / folder / "index.html"
+              text = page.read_text(encoding="utf-8")
+              for name in sorted(allowed - {"index.html", "mark.svg"}):
+                  if text.count(f'"{name}"') != 1:
+                      raise SystemExit(f"{source}/index.html should load {name} once")
+                  tag = sha256((target / folder / name).read_bytes()).hexdigest()[:10]
+                  text = text.replace(f'"{name}"', f'"{name}?v={tag}"')
+              page.write_text(text, encoding="utf-8")
           PY
           for script in $(find "$stage" -name '*.js'); do
             node --check "$script"
