@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="CR18 进取增强 V3 的历史回测、逐日持仓、指数比值和调仓信号，支持离线查看。">
+  <title>CR18 · 进取增强 V3</title>
+  <link rel="stylesheet" href="./layout.css">
+  <link rel="stylesheet" href="./charts.css">
+  <script defer src="./snapshot.js"></script>
+  <script defer src="./dashboard.js"></script>
+  <script defer src="./account.js"></script>
+  <script defer src="./positions.js"></script>
+  <script defer src="./growth.js"></script>
+  <script defer src="./budget.js"></script>
+  <script defer src="./dividend.js"></script>
+</head>
+<body id="top">
+<a class="skip" href="#performance">跳至账户表现</a>
+<header class="masthead">
+  <div class="wrap topline">
+    <a class="brand" href="#top" aria-label="CR18 回到顶部">
+      <svg width="33" height="33" viewBox="0 0 36 36" aria-hidden="true">
+        <rect width="36" height="36" rx="11" fill="currentColor"/>
+        <g fill="none" stroke="var(--surface)" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8 16V9h7M21 27h7v-7"/>
+          <path d="m8 25 7-8 5 3 8-10"/>
+        </g>
+      </svg>
+      CR18
+    </a>
+    <nav aria-label="页面导航">
+      <a href="#performance">账户表现</a>
+      <a href="#positions">仓位变化</a>
+      <a href="#growth">成长轮动</a>
+      <a href="#budget">仓位预算</a>
+      <a href="#dividend">红利择时</a>
+    </nav>
+    <button class="icon" id="theme" type="button" aria-label="切换明暗主题">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+        <path class="moon" d="M20.5 14.1A8.9 8.9 0 0 1 9.9 3.5a8.8 8.8 0 1 0 10.6 10.6Z"/>
+        <g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2m0-16-2 2M6 18l-2 2"/></g>
+      </svg>
+    </button>
+  </div>
+</header>
+<main class="wrap">
+  <div class="intro">
+    <div>
+      <h1>进取增强 <span>V3</span></h1>
+      <p class="subtitle">A 股轮动策略 <span>·</span> 历史回测 <span>·</span> 截至 <time data-cutoff></time> 收盘</p>
+    </div>
+    <button class="download" id="download" type="button">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/>
+      </svg>
+      导出逐日数据
+    </button>
+  </div>
+  <noscript>请启用 JavaScript 后重新打开本地文件，以查看交互图表。</noscript>
+  <div class="panels">
+    <section class="panel" id="performance" aria-labelledby="perf-title">
+      <div id="cr18-live-perf">
+        <div class="section-head">
+          <div><h2 id="perf-title">账户表现</h2><p id="live-period" class="meta"></p></div>
+          <select id="live-span" aria-label="回测区间">
+            <option value="0">全期</option>
+            <option value="1">2023-09-28 起</option>
+            <option value="2">截至 2025 年底</option>
+          </select>
+        </div>
+        <div class="headline-stats">
+          <div><span>策略累计收益</span><strong id="live-summary-gain"></strong></div>
+          <div><span>期末回撤</span><strong id="live-summary-risk"></strong></div>
+          <div><span>交易日</span><strong id="live-count"></strong></div>
+        </div>
+        <table class="table stats">
+          <thead><tr><th>策略与基准</th><th class="text-end">年化</th><th class="text-end">最大回撤</th><th class="text-end">期末净值</th></tr></thead>
+          <tbody id="live-stats" aria-live="polite"></tbody>
+        </table>
+        <svg role="img" class="cursor-interaction" aria-label="策略及沪深300全收益的累计净值和区间内回撤" id="live-plot"></svg>
+        <div class="live-scrub">
+          <label for="live-date" id="live-label"></label>
+          <input type="range" step="1" min="0" id="live-date" aria-label="查看交易日">
+        </div>
+      </div>
+    </section>
+
+    <section class="panel snapshot" aria-labelledby="snapshot-title">
+      <div class="section-head">
+        <h2 id="snapshot-title">收盘配置</h2><time data-cutoff class="meta"></time>
+      </div>
+      <div class="allocation-ring">
+        <svg viewBox="0 0 164 164" aria-hidden="true" id="ring"></svg>
+        <div><span>权益仓位</span><strong id="equity"></strong></div>
+      </div>
+      <dl id="breakdown"></dl>
+      <div class="status-note">
+        <h3>本月调仓后</h3>
+        <p id="drift"></p>
+        <a href="#positions">查看仓位明细 <span aria-hidden="true">↓</span></a>
+      </div>
+    </section>
+
+    <section class="panel" id="positions" aria-labelledby="pos-title">
+      <div id="cr-live-allocation">
+        <div class="section-head">
+          <div>
+            <h2 id="pos-title">仓位变化</h2>
+            <p class="meta" id="cv-span"></p>
+          </div>
+          <select id="cv-horizon" aria-label="每根柱代表"><option value="month">每月最后可用收盘日</option></select>
+        </div>
+        <div class="filters">
+          <label><input type="checkbox" id="cv-grow" checked>展开成长仓</label>
+          <label><input type="checkbox" id="cv-split" checked>展开现金等价物</label>
+        </div>
+        <div class="cv-key"><strong id="cv-stamp"></strong><span class="cv-fine" id="cv-tag"></span></div>
+        <div id="cv-macro" class="cv-groups"></div>
+        <svg role="img" class="cursor-interaction cv-view" id="cv-plot" aria-label="成长仓、上证红利和现金等价物的收盘仓位"></svg>
+        <div class="cv-top"><label for="cv-slide" id="cv-name"></label><span class="meta" id="cv-step"></span></div>
+        <input type="range" id="cv-slide" min="0" max="1" step="1" value="1">
+        <div class="cv-top group-title"><strong id="cv-growth"></strong><span class="meta">分项均占账户总资产</span></div>
+        <div id="cv-gparts" class="cv-grow"></div>
+        <div class="cv-top group-title"><strong id="cv-subhead"></strong><span class="meta" id="cv-note"></span></div>
+        <div id="cv-parts" class="cv-parts"></div>
+        <div class="cv-top meta"><span>上证红利 ETF · 510880</span><span id="cv-mark"></span></div>
+        <div class="sr-only" id="cv-status" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <section class="panel side" id="growth" aria-labelledby="growth-title">
+      <div><h2 id="growth-title">成长轮动</h2>
+        <p class="meta">Q = 创业板指全收益 ÷ 科创50全收益</p>
+      </div>
+      <div class="mini-stats" id="rotation-counts"></div>
+      <div id="cr18-growth-q">
+        <div class="text-small legend">
+          <div class="qline"><span><i></i>月末比值 Q</span><span><i class="qmed"></i>121 日中位数</span></div>
+          <div class="qline"><span class="text-muted">次月成长仓</span><span><span class="qsw"></span>创业板指</span><span><span class="qsw" style="background:var(--viz-series-5)"></span>科创50</span></div>
+        </div>
+        <svg class="qplot cursor-interaction" role="img" aria-label="月末比值与最近 121 个交易日中位数，色带指示信号决定的次月成长仓。"></svg>
+        <div class="qpanel" aria-live="polite">
+          <div class="qrow"><span class="text-small text-muted" data-day></span><span data-rule class="qmain"></span></div>
+          <div class="qrow"><span class="text-small text-muted" data-exec></span><span class="qmain"><span class="qsw" data-swatch></span><span data-buy></span></span></div>
+        </div>
+        <div class="qslider">
+          <div class="qfield">
+            <label for="cr18-q-time" class="qrow"><span>月末信号</span><span data-count class="meta"></span></label>
+            <input id="cr18-q-time" min="1" step="1" type="range">
+          </div>
+          <div class="viz-row" id="q-jump"></div>
+        </div>
+        <p class="decision" id="q-decision"></p>
+      </div>
+      <div class="note">
+        <h3>如何选成长指数</h3>
+        <p>月末收盘后比较 Q 与含当日的 121 日中位数。低于中位数时，成长仓全配创业板指。高于中位数时全配科创50。恰好相等时各半，下一交易日收盘执行。</p>
+      </div>
+    </section>
+
+    <section class="panel" id="budget" aria-labelledby="budget-title">
+      <h2 id="budget-title">仓位预算</h2>
+      <p class="meta">R = 创业板指价格指数 ÷ 中证红利价格指数</p>
+      <div id="cr-live-ratio">
+        <svg class="rr-chart cursor-interaction" role="img" aria-label="日价格比值、两指数月末 200 日均线宽度及控波后的成长仓目标占比" id="rr-chart"></svg>
+        <div class="rr-split"><label id="rr-label" for="rr-day"></label><strong id="rr-val"></strong></div>
+        <input type="range" id="rr-day" min="0" step="1">
+        <div class="viz-row" role="group" aria-label="跳到关键日期">
+          <button value="20190603" type="button">2019 控波示例</button>
+          <button value="20240201" type="button">2024 年 2 月</button>
+          <button value="20240902" type="button">2024 年 9 月</button>
+          <button id="rr-latest" type="button">最近收盘</button>
+        </div>
+        <div id="rr-info" class="rr-info"></div>
+        <span class="sr-only" aria-live="polite" id="rr-brief"></span>
+      </div>
+      <p class="footnote">宽度为站上 200 日均线的有效成分股占比。月末信号决定下一期目标，图中底色标出信号日 R 低于 0.35 的期间。2021 年 8 月前只展示规则试算。</p>
+    </section>
+
+    <section class="panel side" id="dividend" aria-labelledby="dividend-title">
+      <div>
+        <h2 id="dividend-title">红利择时</h2>
+        <p class="meta">执行标的为上证红利 ETF（510880）</p>
+      </div>
+      <div id="cr-live-signal">
+        <div class="sg-controls">
+          <select id="sg-window" aria-label="查看区间">
+            <option value="2026">2026 年</option>
+            <option value="2024">2024 年</option>
+            <option value="2022">2022 年起</option>
+            <option value="2021">2021.08 起</option>
+          </select>
+          <button type="button" id="sg-jump">最近切换信号</button>
+        </div>
+        <div class="mini-stats" id="sg-totals"></div>
+        <svg class="sg-plot cursor-interaction" role="img" aria-label="上证红利 ETF 的 250 日均线偏离率、14 日 RSI 和每日择时状态" height="251"></svg>
+        <div class="sg-info"><label for="sg-idx" id="sg-date">交易日</label><span id="sg-held" class="text-small"></span></div>
+        <input type="range" id="sg-idx" min="0" step="1">
+        <div class="sg-info text-small"><span id="sg-signal"></span><strong id="sg-order"></strong></div>
+        <span class="sr-only" id="sg-read" aria-live="polite"></span>
+      </div>
+      <div class="rules">
+        <h3>红利预算的去向</h3>
+        <dl>
+          <div><dt>转入上证红利</dt><dd>偏离率低于 −2.5% 或 RSI 低于 30</dd></div>
+          <div><dt>转入防守仓</dt><dd>偏离率达到 6%</dd></div>
+          <div><dt>维持原仓位</dt><dd>其余情形</dd></div>
+        </dl>
+        <p>每天收盘后检查条件。仅在目标状态改变时，于下一交易日收盘切换。</p>
+      </div>
+      <div class="note">
+        <h3>防守仓也有波动</h3>
+        <p>调仓时，国债 ETF 最多占账户 20%，剩余防守资金由银华日利和短融 ETF 均分。市价变化会使收盘权重偏离调仓目标。</p>
+      </div>
+    </section>
+  </div>
+
+  <footer>
+    <h2>回测口径</h2>
+    <p>组合以成长指数全收益和红利、防守基金的复权行情估算。成长仓所列 ETF 代码仅作交易标的参考。基准为不计费的沪深300全收益指数。账户自 2021-08-02 收盘起算，初始净值为 1，首次建仓免收费用，后续买卖各按成交金额的 0.10% 计费。</p>
+    <p>各区间按首个收盘净值归一，年化按 365.25 个自然日折算。回撤相对区间内截至当天的最高收盘净值计算。各图独立选日，收盘配置固定显示快照日数据。</p>
+    <p>本页为离线历史快照。策略在样本内研究和筛选，未计滑点、买卖价差或成交限制。指数成分和市场宽度含代理数据。回测结果不代表实盘表现，也不构成投资建议。</p>
+    <a href="#top">回到顶部 ↑</a>
+  </footer>
+</main>
+</body>
+</html>

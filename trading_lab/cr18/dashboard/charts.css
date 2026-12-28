@@ -1,0 +1,65 @@
+/* account */
+#cr18-live-perf{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;color:var(--foreground);--v3a:var(--viz-series-1);--v3b:var(--viz-series-5)}
+#cr18-live-perf .live-key{display:inline-block;width:13px;border-top:3px solid var(--v3a);margin-right:4px;vertical-align:middle}
+#cr18-live-perf .live-ref{border-color:var(--v3b);border-top-style:dashed}
+#cr18-live-perf svg{display:block;width:100%;touch-action:pan-y;overflow:visible}
+#cr18-live-perf svg text{fill:var(--muted-foreground);font-family:inherit;font-size:11px}
+#cr18-live-perf .live-head{fill:var(--foreground);font-size:13px;font-weight:500}
+#cr18-live-perf .live-scrub{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px}
+
+/* positions */
+#cr-live-allocation{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;color:var(--foreground)}
+#cr-live-allocation .cv-top{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:5px 12px}
+#cr-live-allocation .cv-groups{display:grid;grid-template-columns:1fr 1fr 1.22fr;gap:6px}
+#cr-live-allocation .cv-groups>div{display:grid;gap:2px}
+#cr-live-allocation .cv-big{font-size:clamp(17px,3.8vw,24px);line-height:1.3;font-weight:500}
+#cr-live-allocation .cv-sq{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:5px;vertical-align:0}
+#cr-live-allocation .cv-view{display:block;width:100%;touch-action:pan-y}
+#cr-live-allocation .cv-view text{font-size:11px;fill:var(--muted-foreground);font-family:inherit}
+#cr-live-allocation .cv-parts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 12px}
+#cr-live-allocation .cv-cell{display:grid;gap:2px}
+#cr-live-allocation .cv-cell b{font-size:16px;font-weight:500}
+#cr-live-allocation .cv-meter{height:5px;border-radius:2px;background:var(--border);overflow:hidden}
+#cr-live-allocation .cv-fill{display:block;height:100%}
+#cr-live-allocation .cv-grow{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+#cr-live-allocation .cv-gitem{display:flex;flex-wrap:wrap;gap:1px 10px;align-items:center}
+#cr-live-allocation .cv-key{display:flex;justify-content:space-between;gap:3px 12px;flex-wrap:wrap}
+#cr-live-allocation .cv-fine{font-size:13px}
+@container(max-width:530px){#cr-live-allocation .cv-parts{grid-template-columns:repeat(2,minmax(0,1fr))}#cr-live-allocation .cv-gitem{display:grid}}
+
+/* growth */
+#cr18-growth-q{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;color:var(--foreground);container-type:inline-size}
+#cr18-growth-q .qline{display:flex;align-items:center;gap:5px 18px;flex-wrap:wrap}
+#cr18-growth-q .qrow{display:flex;align-items:center;justify-content:space-between;gap:5px 10px;flex-wrap:wrap}
+#cr18-growth-q .qplot{display:block;width:100%;height:202px;touch-action:pan-y}
+#cr18-growth-q .qplot text{font-size:11px;font-family:inherit;fill:var(--muted-foreground)}
+#cr18-growth-q .qline i{display:inline-block;width:16px;vertical-align:middle;margin-right:5px;border-top:2px solid var(--foreground)}
+#cr18-growth-q .qline i.qmed{border-top:2px dashed var(--viz-series-2)}
+#cr18-growth-q .qsw{display:inline-block;width:10px;height:10px;margin-right:5px;background:var(--viz-series-1)}
+#cr18-growth-q .qpanel{display:grid;grid-template-columns:1fr 1fr;gap:3px 16px;padding:6px 0}
+#cr18-growth-q .qmain{font-weight:500;font-size:calc(var(--font-size-base) * .95)}
+#cr18-growth-q .qslider{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+#cr18-growth-q .qfield{flex:1;min-width:210px}
+@container(max-width:470px){#cr18-growth-q .qslider{gap:8px}#cr18-growth-q .qpanel{grid-template-columns:1fr;gap:4px}#cr18-growth-q .qplot{height:180px}#cr18-growth-q .qline{gap:4px 10px}}
+@media(min-width:941px){#cr18-growth-q .qplot{height:240px}#cr18-growth-q .qfield{flex-basis:100%}}
+
+/* budget */
+#cr-live-ratio{display:grid;grid-template-columns:minmax(0,1fr);gap:9px;color:var(--foreground)}
+#cr-live-ratio .rr-split{display:flex;justify-content:space-between;align-items:center;gap:4px 12px;flex-wrap:wrap}
+#cr-live-ratio .rr-chart{display:block;width:100%;touch-action:pan-y}
+#cr-live-ratio .rr-chart text{font-size:11px;fill:var(--muted-foreground)}
+#cr-live-ratio .rr-chart text.rr-main{font-size:13px;fill:var(--foreground);font-weight:500}
+#cr-live-ratio .rr-line{width:14px;display:inline-block;margin-right:4px;border-top:3px solid;vertical-align:middle}
+#cr-live-ratio .rr-info{display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
+#cr-live-ratio .rr-part{display:flex;flex-wrap:wrap;gap:4px 16px}
+
+/* dividend */
+#cr-live-signal{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;color:var(--foreground)}
+#cr-live-signal .sg-controls{display:flex;gap:7px 12px;align-items:center;flex-wrap:wrap}
+#cr-live-signal .sg-plot{display:block;width:100%;touch-action:pan-y}
+#cr-live-signal .sg-plot text{font-family:inherit;font-size:11px;fill:var(--muted-foreground)}
+#cr-live-signal .sg-plot .sg-key{font-size:13px;fill:var(--foreground);font-weight:500}
+#cr-live-signal .sg-plot .sg-rule{font-size:12px;fill:var(--foreground)}
+#cr-live-signal .sg-plot .sg-hold{fill:var(--contrast);font-weight:500}
+#cr-live-signal .sg-info{display:flex;gap:3px 14px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+#cr-live-signal .sg-keybox{display:inline-block;width:10px;height:10px;margin-right:5px;vertical-align:0}

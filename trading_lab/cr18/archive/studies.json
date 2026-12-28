@@ -1,0 +1,201 @@
+{
+  "rotation": {
+    "run": [
+      "rotation.py",
+      "checks.py",
+      "robustness.py",
+      "blocks.py",
+      "verify.py"
+    ],
+    "inputs": {
+      "series.csv": "series.csv"
+    }
+  },
+  "breadth": {
+    "run": [
+      "lag_rule.py",
+      "width.py",
+      "models.py",
+      "later.py",
+      "validate.py",
+      "extra.py",
+      "monthly_cn.py",
+      "check_portfolio.py",
+      "verify.py"
+    ],
+    "inputs": {
+      "series.csv": "series.csv",
+      "snapshot.csv": "snapshot.csv",
+      "stocks.csv": "stocks.csv"
+    }
+  },
+  "dividend": {
+    "run": [
+      "run_all.py"
+    ],
+    "inputs": {
+      "prices/px.csv": "px.csv",
+      "prices/qfq.csv": "qfq.csv",
+      "inputs/series.csv": "series.csv",
+      "inputs/breadth.csv": "breadth.csv",
+      "inputs/targets.csv": "targets.csv",
+      "inputs/CSI300.csv": "CSI300.csv",
+      "bond/b.csv": "b.csv",
+      "transfer/515080.csv": "515080.csv",
+      "transfer/515180.csv": "515180.csv",
+      "lots/instructions.csv": "instructions.csv",
+      "flow/sse.csv": "sse.csv",
+      "inputs/daily_nav.csv": "daily_nav.csv",
+      "market/159915.csv": "159915.csv",
+      "market/515080.csv": "dividend-515080.csv",
+      "market/515180.csv": "dividend-515180.csv",
+      "site.json": "site.json"
+    }
+  },
+  "history": {
+    "run": [
+      "run.py"
+    ],
+    "inputs": {
+      "inputs/series.csv": "series.csv",
+      "inputs/targets.csv": "targets.csv",
+      "inputs/daily_nav.csv": "daily_nav.csv",
+      "inputs/CSI300.csv": "CSI300.csv",
+      "bond/b.csv": "b.csv",
+      "bond_index.csv": "bond_index.csv",
+      "flow/sse.csv": "sse.csv",
+      "prices/qfq.csv": "qfq.csv",
+      "prices/px.csv": "px.csv",
+      "init.csv": "init.csv",
+      "share_log.csv": "share_log.csv",
+      "result/indicators.csv": "indicators.csv",
+      "result/daily_A_0.csv": "daily_A_0.csv",
+      "result/daily_A_25.csv": "daily_A_25.csv",
+      "result/daily_A_50.csv": "daily_A_50.csv",
+      "result/daily_A_100.csv": "daily_A_100.csv",
+      "result/long_proxy_nav.csv": "long_proxy_nav.csv"
+    }
+  },
+  "rates": {
+    "run": [
+      "run.py"
+    ],
+    "inputs": {
+      "inputs.csv": "inputs.csv",
+      "start.csv": "rates-start.csv"
+    }
+  },
+  "timing": {
+    "run": [
+      "rerun.py"
+    ],
+    "inputs": {
+      "inputs/CSI300.csv": "CSI300.csv",
+      "inputs/b.csv": "b.csv",
+      "inputs/bond_index.csv": "bond_index.csv",
+      "inputs/index_daily.csv": "index_daily.csv",
+      "inputs/live_daily.csv": "live_daily.csv",
+      "inputs/px.csv": "px.csv",
+      "inputs/qfq.csv": "qfq.csv",
+      "inputs/series.csv": "series.csv",
+      "inputs/signals_daily.csv": "signals_daily.csv",
+      "inputs/targets.csv": "targets.csv",
+      "independent.csv": "independent.csv",
+      "lots/market.csv": "market.csv",
+      "lots/signals.csv": "signals.csv"
+    }
+  },
+  "allocation": {
+    "run": [
+      "run_all.py"
+    ],
+    "inputs": {
+      "inputs/CSI300.csv": "CSI300.csv",
+      "inputs/b.csv": "b.csv",
+      "inputs/bond_index.csv": "bond_index.csv",
+      "inputs/check_live.csv": "allocation-check_live.csv",
+      "inputs/check_long.csv": "allocation-check_long.csv",
+      "inputs/flags.csv": "flags.csv",
+      "inputs/independent.csv": "allocation-independent.csv",
+      "inputs/init.csv": "init.csv",
+      "inputs/nav_live.csv": "nav_live.csv",
+      "inputs/nav_long.csv": "nav_long.csv",
+      "inputs/px.csv": "px.csv",
+      "inputs/qfq.csv": "qfq.csv",
+      "inputs/series.csv": "series.csv",
+      "inputs/targets.csv": "targets.csv",
+      "lots/market.csv": "allocation-market.csv",
+      "lots/weights.csv": "weights.csv"
+    }
+  },
+  "v1": {
+    "run": [
+      "run.py"
+    ],
+    "inputs": {
+      "inputs/CSI300.csv": "CSI300.csv",
+      "inputs/b.csv": "b.csv",
+      "inputs/bench_live.csv": "bench_live.csv",
+      "inputs/bench_long.csv": "bench_long.csv",
+      "inputs/bond_index.csv": "bond_index.csv",
+      "inputs/check_live.csv": "check_live.csv",
+      "inputs/check_long.csv": "check_long.csv",
+      "inputs/px.csv": "px.csv",
+      "inputs/qfq.csv": "qfq.csv",
+      "inputs/series.csv": "series.csv",
+      "inputs/state.csv": "state.csv",
+      "inputs/targets.csv": "targets.csv"
+    }
+  },
+  "v2": {
+    "run": [
+      "run.py",
+      "cap.py"
+    ],
+    "inputs": {
+      "series.csv": "v2-series.csv",
+      "start.csv": "start.csv"
+    }
+  },
+  "growth": {
+    "run": [
+      "test.py",
+      "checks.py",
+      "attribution.py",
+      "explain.py",
+      "own.py"
+    ],
+    "inputs": {
+      "market.csv": "v2-series.csv",
+      "indices.csv": "indices.csv",
+      "etfs.csv": "etfs.csv",
+      "hs300.csv": "CSI300.csv",
+      "monthly.csv": "targets.csv",
+      "各指数宽度.csv": "各指数宽度.csv",
+      "ref.csv": "ref.csv",
+      "breadth_inputs.csv": "breadth_inputs.csv",
+      "summary.csv": "summary.csv",
+      "old.csv": "old.csv"
+    }
+  },
+  "v3": {
+    "run": [
+      "run.py",
+      "diagnostics.py",
+      "validate.py",
+      "binary.py",
+      "selection.py",
+      "check_width.py"
+    ],
+    "inputs": {
+      "market.csv": "v2-series.csv",
+      "indices.csv": "indices.csv",
+      "etfs.csv": "etfs.csv",
+      "hs300.csv": "CSI300.csv",
+      "monthly.csv": "targets.csv",
+      "各指数宽度.csv": "各指数宽度.csv",
+      "ref.csv": "ref.csv",
+      "breadth_inputs.csv": "breadth_inputs.csv"
+    }
+  }
+}

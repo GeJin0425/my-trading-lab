@@ -1,0 +1,11 @@
+code,name,type,first,last,days,close,price_index_launch,source,url
+399006,创业板指数,价格,2010-06-01,2026-12-25,4025,2189.3339,2010-06-01,国证指数,https://hq.cnindex.com.cn/market/market/getIndexDailyDataWithDataFormat?indexCode=399006&startDate=2010-06-01&endDate=2026-12-25&frequency=day
+399606,创业板全收益指数,全收益,2010-06-01,2026-12-25,4025,2448.6285,2010-06-01,国证指数,https://hq.cnindex.com.cn/market/market/getIndexDailyDataWithDataFormat?indexCode=399606&startDate=2010-06-01&endDate=2026-12-25&frequency=day
+399673,创业板50指数,价格,2010-06-01,2026-12-25,4025,2125.2098,2014-06-18,国证指数,https://hq.cnindex.com.cn/market/market/getIndexDailyDataWithDataFormat?indexCode=399673&startDate=2010-06-01&endDate=2026-12-25&frequency=day
+CN2673,创业板50全收益指数,全收益,2014-06-17,2026-12-25,3048,2352.0162,2014-06-18,国证指数,https://hq.cnindex.com.cn/market/market/getIndexDailyDataWithDataFormat?indexCode=CN2673&startDate=2010-06-01&endDate=2026-12-25&frequency=day
+000688,上证科创板50成份指数,价格,2019-12-31,2026-12-25,1694,1234.62,2020-07-23,中证指数,https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000688&startDate=20191231&endDate=20261225
+000688CNY01,上证科创板50成份全收益指数,全收益,2019-12-31,2026-12-25,1694,1275.91,2020-07-23,中证指数,https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000688CNY01&startDate=20191231&endDate=20261225
+000698,上证科创板100指数,价格,2019-12-31,2026-12-25,1694,1297.02,2023-08-07,中证指数,https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000698&startDate=20191231&endDate=20261225
+000698CNY010,上证科创板100全收益指数,全收益,2019-12-31,2026-12-25,1694,1352.07,2023-08-07,中证指数,https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000698CNY010&startDate=20191231&endDate=20261225
+931643,中证科创创业50指数,价格,2019-12-31,2026-12-25,1694,1457.64,2021-06-01,中证指数,https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=931643&startDate=20191231&endDate=20261225
+931643CNY01,中证科创创业50全收益指数,全收益,2019-12-31,2026-12-25,1694,1529.24,2021-06-01,中证指数,https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=931643CNY01&startDate=20191231&endDate=20261225
