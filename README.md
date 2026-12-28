@@ -6,7 +6,7 @@
 
 [在线看板](https://gejin0425.github.io/my-trading-lab/)　·　[进入项目](trading_lab/trend/)　·　[完整规则和验证](trading_lab/trend/docs/strategy.md)
 
-红利是底仓，成长走强才上车，市场太颠就减仓。每月底定一次仓位，红利信号每天看。2026 年 12 月 28 日起替代 CR18，看板按 A 股收盘自动更新，基准是中证红利和沪深 300 全收益。
+红利是底仓，成长走强才上车，市场太颠就减仓。每月底定一次仓位，遇到急涨或刚站满三条均线会提前重算，红利信号每天看。2026 年 12 月 28 日起替代 CR18，看板按 A 股收盘自动更新，基准是中证红利和沪深 300 全收益。
 
 [![趋势版看板](trading_lab/trend/docs/dashboard.png)](https://gejin0425.github.io/my-trading-lab/)
 

@@ -6,6 +6,9 @@
 3. 按 60 日波动估算组合波动，年化超过 18% 就整体按比例减。
 4. 红利一半一直拿着，另一半每天看 510880 低买高卖，卖出的钱去防守。
 5. 目标变动不到 3 个百分点就不调。
+6. 不到月底也提前重算成长和红利的两种情况：创业板急涨，或刚刚站满三条均线。
+   急涨指 5 天涨幅超过平时波动的 3 倍，之后 60 个交易日成长按站满三条线算，
+   跌回起涨点就作废。
 """
 
 import csv
@@ -23,6 +26,7 @@ ALWAYS = 0.5
 BUY, OVERSOLD, SELL, DIV_MA = -0.025, 30, 0.06, 250
 REBUY, TRAIL = 0.10, 0.10
 BAND = 0.03
+SURGE_DAYS, SURGE, SURGE_HOLD = 5, 3.0, 60
 FEE = 0.001
 BOND_CAP = 0.20
 STAR_FROM = "2020-07-31"
@@ -141,13 +145,47 @@ def dividend_signal(prices):
     return rows
 
 
-def month_plan(m, i):
-    """月底收盘算出的成长和红利预算，红利预算还没有分成两半。"""
+def surge_signal(prices):
+    """逐日的急涨状态：5 天涨幅、当天的门槛、是否有效。门槛用起涨前 120 天的波动。"""
+    rows, until, origin = [], -1, None
+    for i, price in enumerate(prices):
+        j = i - SURGE_DAYS
+        if j < VOL_DAYS:
+            rows.append(dict(gain=None, need=None, on=False))
+            continue
+        past = changes(prices, j, VOL_DAYS)
+        need = SURGE * math.sqrt(covariance(past, past) * SURGE_DAYS)
+        gain = price / prices[j] - 1
+        if gain > need:
+            if i > until:
+                origin = prices[j]
+            until = i + SURGE_HOLD
+        on = i <= until and price > origin
+        if not on:
+            until = -1
+        rows.append(dict(gain=gain, need=need, on=on))
+    return rows
+
+
+def lines_above(m, i):
+    return [m.growth[i] > average(m.growth, i, n) for n in GATES]
+
+
+def early_reason(m, i, surge):
+    """不到月底也要重算的理由，没有就返回 None。"""
+    now, before = lines_above(m, i), lines_above(m, i - 1)
+    if all(now):
+        return None if all(before) else "刚站满三条线，提前定仓"
+    return "急涨，提前定仓" if surge[i]["on"] and not surge[i - 1]["on"] else None
+
+
+def month_plan(m, i, surge=False):
+    """当天收盘算出的成长和红利预算，红利预算还没有分成两半。急涨有效时按站满算。"""
     a, b = changes(m.growth, i, VOL_DAYS), changes(m.dividend, i, VOL_DAYS)
     va, vb = math.sqrt(covariance(a, a)), math.sqrt(covariance(b, b))
     base = vb / (va + vb)
-    above = [m.growth[i] > average(m.growth, i, n) for n in GATES]
-    g = base * sum(above) / len(GATES)
+    above = lines_above(m, i)
+    g = base * (1 if surge else sum(above) / len(GATES))
     h = 1 - g
     a, b = a[-CAP_DAYS:], b[-CAP_DAYS:]
     variance = g * g * covariance(a, a) + h * h * covariance(b, b) + 2 * g * h * covariance(a, b)
@@ -155,7 +193,7 @@ def month_plan(m, i):
     k = min(1.0, CAP / vol)
     return dict(
         signal=m.dates[i], growthVol=va * math.sqrt(YEAR), dividendVol=vb * math.sqrt(YEAR),
-        base=base, above=above, vol=vol, k=k, growth=g * k, dividend=h * k,
+        base=base, above=above, surge=surge, vol=vol, k=k, growth=g * k, dividend=h * k,
     )
 
 
@@ -167,9 +205,13 @@ def allocate(day, growth, dividend):
     return [growth * (1 - star), growth * star, dividend, bond, rest - bond]
 
 
-def replay(m, last_is_month_end, start=START, fee=FEE):
-    """从头逐日记账。先按收盘估值，再执行上一交易日的指令，最后看当天的新信号。"""
+def replay(m, last_is_month_end, start=START, fee=FEE, early=True):
+    """从头逐日记账。先按收盘估值，再执行上一交易日的指令，最后看当天的新信号。
+
+    early=False 是没有提前定仓的旧规则，只用来画对照线。
+    """
     signal = dividend_signal(m.red)
+    surge = surge_signal(m.growth)
     first = next(i for i, d in enumerate(m.dates) if d >= start)
     prices = [m.growth, m.star, m.dividend, m.bond, m.money]
     budget = target = order = None
@@ -201,10 +243,12 @@ def replay(m, last_is_month_end, start=START, fee=FEE):
 
         month_end = last_is_month_end if i + 1 == len(m.dates) else m.dates[i + 1][:7] != day[:7]
         why = []
-        if month_end:
-            budget = month_plan(m, i)
+        ahead = early_reason(m, i, surge) if early and not month_end else None
+        if month_end or ahead:
+            budget = month_plan(m, i, early and surge[i]["on"])
+            budget["why"] = ahead or "月底定仓"
             plans.append(budget)
-            why.append("月底定仓")
+            why.append(budget["why"])
         if signal[i]["why"]:
             why.append("红利" + signal[i]["why"])
         if not budget or not why:
@@ -212,10 +256,11 @@ def replay(m, last_is_month_end, start=START, fee=FEE):
         share = ALWAYS + (1 - ALWAYS) * (signal[i]["state"] != OUT)
         wanted = (budget["growth"], budget["dividend"] * share)
         if target and max(abs(x - y) for x, y in zip(wanted, target)) < BAND:
-            if month_end:
+            if month_end or ahead:
                 budget["skipped"] = True
             continue
         target = wanted
         order = dict(signal=day, why=why, weights=allocate(day, *wanted), fresh=True)
     pending = order if order and order["fresh"] else None
-    return dict(days=days, plans=plans, trades=trades, signal=signal, pending=pending, target=target)
+    return dict(days=days, plans=plans, trades=trades, signal=signal, surge=surge,
+                pending=pending, target=target)

@@ -153,12 +153,14 @@ def cr18_line(path):
     return nav
 
 
-def check_month_end(market):
-    """临时点位只有两位小数，离均线太近时等正式点位。"""
-    i, price = len(market.dates) - 1, market.growth[-1]
+def check_provisional(market, surge):
+    """临时点位只有两位小数，离均线或急涨门槛太近时，等正式点位。"""
+    i, price, room = len(market.dates) - 1, market.growth[-1], 2 * TWO_DECIMALS
     for n in S.GATES:
         gap = abs(price - S.average(market.growth, i, n))
-        require(gap > 2 * TWO_DECIMALS, f"创业板离 {n} 日均线太近，等国证正式点位")
+        require(gap > room, f"创业板离 {n} 日均线太近，等国证正式点位")
+    line = market.growth[i - S.SURGE_DAYS] * (1 + surge[-1]["need"])
+    require(abs(price - line) > room, "创业板离急涨门槛太近，等国证正式点位")
 
 
 def month_close(day):
@@ -196,26 +198,29 @@ def payload(records, now, cr18):
     upcoming = following(target)
     month_end = upcoming[:7] != target[:7]
     origin = records[-1]["origin"] if records else "cnindex"
-    if month_end and origin == "tencent":
-        check_month_end(market)
     result = S.replay(market, month_end)
+    before = S.replay(market, month_end, early=False)["days"]
+    if origin == "tencent":
+        check_provisional(market, result["surge"])
     other = cr18_line(cr18)
     bench = csi300() | {r["day"]: r["indices"][BENCH] for r in records}
     base = result["days"][0]
     d0, last_cr18, rows = market.dividend[base["i"]], None, []
-    for x in result["days"]:
-        i, s = x["i"], result["signal"][x["i"]]
+    for x, old in zip(result["days"], before, strict=True):
+        i, s, up = x["i"], result["signal"][x["i"]], result["surge"][x["i"]]
         last_cr18 = other.get(x["day"], last_cr18)
         gate = [market.growth[i] / S.average(market.growth, i, n) - 1 for n in S.GATES]
         rows.append([
             x["day"], r6(x["nav"]), r6(market.dividend[i] / d0), r6(last_cr18),
             *(round(w, 6) for w in x["weights"]), r6(s["dev"]), round(s["rsi"], 2), s["state"],
             *(round(g, 5) for g in gate), round(x["cost"], 8),
-            r6(bench[x["day"]] / bench[base["day"]]),
+            r6(bench[x["day"]] / bench[base["day"]]), r6(old["nav"]),
+            round(up["gain"], 5), round(up["need"], 5), int(up["on"]),
         ])
     executed = {t["signal"]: t["exec"] for t in result["trades"]}
     months = [
         dict(signal=p["signal"], exec=executed.get(p["signal"]), above=p["above"],
+             why=p["why"], surge=p["surge"],
              **{k: r6(p[k]) for k in
                 ("growthVol", "dividendVol", "base", "vol", "k", "growth", "dividend")})
         for p in result["plans"] if p["signal"] >= "2011-12-30"
@@ -226,7 +231,6 @@ def payload(records, now, cr18):
         for t in result["trades"]
     ]
     pending = result["pending"]
-    trial = S.month_plan(market, len(market.dates) - 1)
     live = dict(
         asof=target, next=upcoming, launch=LAUNCH, origin=origin, monthEnd=month_end,
         nextMonthEnd=month_close(upcoming),
@@ -234,8 +238,6 @@ def payload(records, now, cr18):
         cr18=max(d for d in other if d <= target),
         pending=pending and dict(why=pending["why"], weights=[r6(w) for w in pending["weights"]]),
         price=triggers(market, result["signal"][-1]),
-        trial=dict(above=trial["above"], base=r6(trial["base"]), vol=r6(trial["vol"]),
-                   k=r6(trial["k"]), growth=r6(trial["growth"]), dividend=r6(trial["dividend"])),
     )
     return dict(days=rows, months=months, trades=trades, live=live)
 

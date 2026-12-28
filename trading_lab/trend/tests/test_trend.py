@@ -24,13 +24,16 @@ class Frozen(unittest.TestCase):
 
     def test_backtest_matches_the_published_numbers(self):
         self.assertEqual((self.days[0]["day"], self.days[-1]["day"]), ("2012-01-04", U.BASE))
-        self.assertAlmostEqual(self.days[-1]["nav"], 9.315961881945, 9)
-        self.assertEqual(len(self.result["trades"]), 145)
+        self.assertAlmostEqual(self.days[-1]["nav"], 11.353143266767, 9)
+        self.assertEqual(len(self.result["trades"]), 154)
         nav, peak, worst = [d["nav"] for d in self.days], 0, 0
         for x in nav:
             peak = max(peak, x)
             worst = min(worst, x / peak - 1)
-        self.assertAlmostEqual(worst, -0.2931, 4)
+        self.assertAlmostEqual(worst, -0.2715, 4)
+        old = S.replay(self.market, False, early=False)
+        self.assertAlmostEqual(old["days"][-1]["nav"], 9.315961881945, 9)
+        self.assertEqual(len(old["trades"]), 145)
 
     def test_weights_add_up_and_respect_limits(self):
         for d in self.days:
@@ -64,6 +67,27 @@ class Frozen(unittest.TestCase):
             fee = S.FEE * t["turnover"] if t else 0
             self.assertAlmostEqual(y["nav"], x["nav"] * grown * (1 - fee), 10)
 
+    def test_both_early_rules_in_september_2024(self):
+        early = [(t["signal"], t["exec"], t["why"][0], round(sum(t["after"][:2]), 3))
+                 for t in self.result["trades"] if "2024-09-20" <= t["signal"] <= "2024-09-30"]
+        self.assertEqual([x[:3] for x in early], [
+            ("2024-09-26", "2024-09-27", "急涨，提前定仓"),
+            ("2024-09-27", "2024-09-30", "刚站满三条线，提前定仓"),
+            ("2024-09-30", "2024-10-08", "月底定仓"),
+        ])
+        self.assertTrue(0.40 < early[0][3] < 0.42 and 0.33 < early[1][3] < 0.35)
+
+    def test_early_orders_only_come_from_the_two_rules(self):
+        m, surge = self.market, self.result["surge"]
+        for p in self.result["plans"]:
+            i = m.dates.index(p["signal"])
+            if p["why"].startswith("急涨"):
+                self.assertTrue(surge[i]["on"] and not surge[i - 1]["on"])
+            elif p["why"].startswith("刚站满"):
+                self.assertTrue(all(S.lines_above(m, i)) and not all(S.lines_above(m, i - 1)))
+            else:
+                self.assertNotEqual(m.dates[i][:7], m.dates[i + 1][:7])
+
     def test_month_plan_uses_plain_statistics(self):
         i = self.market.dates.index("2025-06-30")
         plan = S.month_plan(self.market, i)
@@ -78,6 +102,27 @@ class Frozen(unittest.TestCase):
         targets = [(sum(t["after"][:2]), t["after"][2]) for t in self.result["trades"]]
         for x, y in zip(targets, targets[1:]):
             self.assertGreaterEqual(max(abs(p - q) for p, q in zip(x, y)), S.BAND - 1e-12)
+
+
+class SurgeRule(unittest.TestCase):
+    def prices(self, *tail):
+        flat = [100 * (1.01 if k % 2 else 1) for k in range(140)]
+        return flat + [100 * x for x in tail]
+
+    def test_starts_above_three_times_normal_and_ends_at_the_origin(self):
+        need = S.surge_signal(self.prices())[-1]["need"]
+        self.assertAlmostEqual(need, 3 * 0.00999 * math.sqrt(5), 3)
+        self.assertFalse(S.surge_signal(self.prices(1 + need * 0.9))[-1]["on"])
+        self.assertTrue(S.surge_signal(self.prices(1.09))[-1]["on"])
+        self.assertTrue(S.surge_signal(self.prices(1.09, 1.03))[-1]["on"])
+        self.assertFalse(S.surge_signal(self.prices(1.09, 0.99))[-1]["on"])
+        self.assertFalse(S.surge_signal(self.prices(1.09, 0.99, 1.03))[-1]["on"])
+
+    def test_expires_after_sixty_sessions(self):
+        rows = S.surge_signal(self.prices(*[1.09] * 80))
+        on = [i for i, r in enumerate(rows) if r["on"]]
+        last_jump = max(i for i, r in enumerate(rows) if r["gain"] and r["gain"] > r["need"])
+        self.assertEqual((on[0], on[-1]), (140, last_jump + S.SURGE_HOLD))
 
 
 class DividendRule(unittest.TestCase):
@@ -179,10 +224,12 @@ class Site(unittest.TestCase):
     def test_published_data_starts_with_the_frozen_backtest(self):
         data = U.script(ROOT / "public/data.js", "const DATA=")
         days = S.replay(S.load(), False)["days"]
-        for row, d in zip(data["days"], days):
+        old = S.replay(S.load(), False, early=False)["days"]
+        for row, d, before in zip(data["days"], days, old):
             self.assertEqual(row[0], d["day"])
+            self.assertAlmostEqual(row[17], before["nav"], 5)
             self.assertAlmostEqual(row[1], d["nav"], 5)
-            self.assertEqual(len(row), 17)
+            self.assertEqual(len(row), 21)
         self.assertEqual(set(data), {"days", "months", "trades", "live"})
         self.assertGreaterEqual(data["days"][-1][0], U.BASE)
 

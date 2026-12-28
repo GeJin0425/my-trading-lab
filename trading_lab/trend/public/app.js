@@ -8,8 +8,9 @@
   const { days, live } = DATA
   const last = days.length - 1
   const dates = days.map((d) => d[0])
-  // 每行：日期、趋势版、中证红利、CR18、五项仓位、偏离、RSI、红利状态、三条均线距离、费用、沪深300全收益
-  const [NAV, DIV, CR18, W, DEV, RSI, STATE, GATE, CSI] = [1, 2, 3, 4, 9, 10, 11, 12, 16]
+  // 每行：日期、趋势版、中证红利、CR18、五项仓位、偏离、RSI、红利状态、三条均线距离、费用、沪深300全收益、旧规则净值、
+  // 5 天涨幅、急涨门槛、急涨是否有效
+  const [NAV, DIV, CR18, W, DEV, RSI, STATE, GATE, CSI, OLD, GAIN, NEED, SURGE] = [1, 2, 3, 4, 9, 10, 11, 12, 16, 17, 18, 19, 20]
   const assets = [
     { name: '创业板', etf: '159915', c: 'accent' },
     { name: '科创50', etf: '588000', c: 'violet' },
@@ -22,6 +23,7 @@
     { name: 'CR18 原版', k: CR18, c: 'violet' },
     { name: '中证红利', k: DIV, c: 'orange' },
     { name: '沪深300全收益', k: CSI, c: 'blue' },
+    { name: '旧规则', k: OLD, c: 'cash' },
   ]
   const titles = {
     overview: '创业板与红利轮动',
@@ -92,7 +94,7 @@
         <div class="moves">${move('成长', growth(now), growth(p.weights))}${move('红利', now[2], p.weights[2])}${move('防守', guard(now), guard(p.weights))}</div>`
     } else {
       const m = live.nextMonthEnd.slice(5).replace(/^0/, '').replace('-0', '-').replace('-', ' 月 ')
-      box.innerHTML = `<div><h2>${when}不用调仓</h2><p class="muted">下一次月底定仓看 ${m} 日收盘。红利信号每天都看。</p></div><a href="#signals">看信号离触发多远 →</a>`
+      box.innerHTML = `<div><h2>${when}不用调仓</h2><p class="muted">下一次月底定仓看 ${m} 日收盘。急涨、站满三条线和红利信号每天都看。</p></div><a href="#signals">看信号离触发多远 →</a>`
     }
     // 最近一次收盘后过了太久还没更新，就提醒。
     const late = Date.now() > Date.parse(live.next + 'T15:00:00+08:00') + 18 * 3600000
@@ -139,6 +141,7 @@
         over('趋势版 ÷ 中证红利', 'orange', NAV, DIV),
         over('趋势版 ÷ 沪深300', 'blue', NAV, CSI),
         over('CR18 ÷ 中证红利', 'violet', CR18, DIV),
+        over('趋势版 ÷ 旧规则', 'cash', NAV, OLD),
       ]
       options = { fmt: (v) => v.toFixed(3), axis: (v) => v.toFixed(2), refs: [{ value: 1, c: 'muted', name: '和基准一样' }] }
     } else {
@@ -171,7 +174,7 @@
   function reason(d) {
     const n = d.slice(GATE, GATE + 3).filter((g) => g > 0).length
     const t = DATA.trades.findLast((x) => x.exec <= d[0])
-    return `创业板站上 ${n} 条均线，红利信号那一半${d[STATE] ? '持有中' : '已卖出'}。${t ? `上次调仓 ${t.exec}。` : ''}`
+    return `创业板站上 ${n} 条均线，${d[SURGE] ? '急涨还在有效期，' : ''}红利信号那一半${d[STATE] ? '持有中' : '已卖出'}。${t ? `上次调仓 ${t.exec}。` : ''}`
   }
   function allocation() {
     const cash = Number($('cash').value)
@@ -242,7 +245,7 @@
     render()
   }
 
-  window.Trend = { num, days, dates, live, last, launch, lines, assets, pct, sign, growth, guard, weights, stats, span, find, drawdown, NAV, DIV, CR18, CSI, W, DEV, RSI, STATE, GATE, select }
+  window.Trend = { num, days, dates, live, last, launch, lines, assets, pct, sign, growth, guard, weights, stats, span, find, drawdown, NAV, DIV, CR18, CSI, W, DEV, RSI, STATE, GATE, GAIN, NEED, SURGE, select }
 
   $('asof').textContent = dates[last]
   $('date').min = dates[0]
@@ -270,7 +273,7 @@
   }
   $('export').title = '下载每日净值、仓位和信号（CSV）'
   $('export').onclick = () => {
-    const head = ['交易日', '趋势版净值', '中证红利净值', 'CR18原版净值', ...assets.map((s) => s.name + '仓位'), '510880偏离250日均线', 'RSI14', '红利信号(0卖出 1持有 2认错买回)', '创业板距120日线', '创业板距200日线', '创业板距300日线', '当日费用占比', '沪深300全收益净值']
+    const head = ['交易日', '趋势版净值', '中证红利净值', 'CR18原版净值', ...assets.map((s) => s.name + '仓位'), '510880偏离250日均线', 'RSI14', '红利信号(0卖出 1持有 2认错买回)', '创业板距120日线', '创业板距200日线', '创业板距300日线', '当日费用占比', '沪深300全收益净值', '旧规则净值', '创业板5天涨幅', '急涨门槛', '急涨有效']
     const url = URL.createObjectURL(new Blob(['\ufeff' + [head, ...days].map((r) => r.join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }))
     const link = Object.assign(document.createElement('a'), { href: url, download: `趋势版_${dates[last]}.csv` })
     link.click()
