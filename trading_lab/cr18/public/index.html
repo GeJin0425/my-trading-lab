@@ -71,8 +71,11 @@
             <span class="tag">进取增强 V3</span>
           </div>
           <div class="sub">
-            <span class="dot"></span>历史模拟 <span class="sep">/</span> 数据截至
-            <span id="asof"></span> 收盘<span class="optional" id="nDays"></span>
+            <span class="dot"></span><span id="modeLabel">历史模拟</span>
+            <span class="sep">/</span> 数据截至 <span id="asof"></span> 收盘<span
+              class="optional"
+              id="nDays"
+            ></span>
           </div>
         </div>
         <div class="cal" id="cal">
@@ -91,6 +94,7 @@
       </div>
       <noscript>请启用浏览器的 JavaScript 以加载交互图表。</noscript>
       <div id="error" role="alert" hidden></div>
+      <div id="closePlan" role="status" hidden></div>
       <div id="overview" class="view" hidden>
         <div class="tools">
           <div id="period" class="caption"></div>
@@ -238,7 +242,9 @@
               计费，同日月调与红利动作合并计费。基准未扣交易成本。收益分析的年、月口径从上期末收盘计算，首段从样本首日开始。持仓金额试算按所选日权重分配，未模拟整手或实际成交。
             </p>
             <p>
-              数据来自 CR18 V3 冻结研究样本，指数行情来自国证指数和中证指数。历史 ETF
+              CR18 V3 的历史研究样本截至 2026 年 12 月 25
+              日，此后在线版按交易日延伸。指数来自国证与中证。若国证当日数据延迟，使用已核对前收盘的腾讯日线并在后续复核。月末选择若受舍入影响则等待完整点位。历史
+              ETF
               申赎名单近似指数成分，含样本内选参。未纳入额外滑点、实际买卖价差和成交限制。页面不会请求账户数据，不提供实时行情或交易指令。
             </p>
           </section>
@@ -247,7 +253,7 @@
       <footer>
         <span
           >CR18　·　中国轮动 18　<span class="footdiv">/</span
-          >　历史研究快照，非实时行情。模拟结果不代表未来表现。</span
+          >　收盘模拟，非实时行情。模拟结果不代表未来表现。</span
         ><a href="#guide">口径与风险说明 ↗</a>
       </footer>
     </main>

@@ -1416,3 +1416,44 @@ footer {
     right: 14px;
   }
 }
+
+#closePlan {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 18px;
+  flex-wrap: wrap;
+  margin: -6px 0 16px;
+  padding: 11px 15px;
+  border-radius: 10px;
+  background: var(--tint);
+  font-size: 13px;
+}
+#closePlan b {
+  color: var(--accent);
+  font-weight: 620;
+}
+#closePlan small {
+  font-size: 12px;
+  color: var(--text);
+  opacity: 0.83;
+}
+#closePlan.late {
+  background: var(--soft);
+  border: 1px solid var(--orange);
+}
+#closePlan.late b,
+#closePlan.late small {
+  color: var(--orange);
+  opacity: 1;
+}
+@media (max-width: 580px) {
+  #closePlan {
+    font-size: 12px;
+    padding: 10px;
+    margin-bottom: 12px;
+  }
+  #closePlan small {
+    font-size: 11px;
+  }
+}

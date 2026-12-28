@@ -30,9 +30,13 @@ def stamp(iso):
     return int(iso.replace("-", ""))
 
 
-def series(data, out):
+def series(data, out, *, rolling=False):
     info = json.loads((out / "summary.json").read_text(encoding="utf-8"))
-    if (info["first_close"], info["last_close"], info["fee_one_way"]) != (
+    if rolling:
+        if (info["first_close"] != "2021-08-02" or info["fee_one_way"] != 0.001
+                or info["last_close"] < "2026-12-25"):
+            raise ValueError("日更不能变更起点、费率或回退到归档之前")
+    elif (info["first_close"], info["last_close"], info["fee_one_way"]) != (
         "2021-08-02", "2026-12-25", 0.001
     ):
         raise ValueError("发布前请同步更新静态看板的区间、费率和标签")
@@ -53,10 +57,10 @@ def series(data, out):
     growth = []
     for t, e, _, _, name, g, *_ in rows(out / "monthly.csv"):
         k = lookup[t]
-        if name not in ("创业板指", "科创50"):
+        if name not in ("创业板指", "科创50") and not (rolling and name == "创业板指与科创50各半"):
             raise ValueError("新增各半信号时需同步扩展看板色带")
         growth.append([t, e, round(q[k], 4), round(median(q[k-120:k+1]), 4),
-                       int(name == "创业板指"), round(float(g[:-1]), 2)])
+                       (.5 if name == "创业板指与科创50各半" else int(name == "创业板指")), round(float(g[:-1]), 2)])
     # 仅图表使用早期背景。完整账户运行不读取 context.json。
     budget = json.loads((data / "context.json").read_text(encoding="utf-8"))
     daily_signals = rows(out / "signals.csv")
@@ -81,7 +85,12 @@ def series(data, out):
             round(float(r[11]), 9), round(float(r[12]), 9),
             [round(float(a), 10) for a in r[13:19]],
         ])
-    if not (len(account) == len(positions["v3"]) == len(dividend) == 1310
+    if rolling:
+        if not (len(account) == len(positions["v3"]) == len(dividend) == info["sessions"]
+                and len(growth) == len(positions["months"]) == info["monthly_decisions"]
+                and len(budget["m"]) == 115 + len(growth)):
+            raise ValueError("日更交易日和月调次数未对齐")
+    elif not (len(account) == len(positions["v3"]) == len(dividend) == 1310
             and len(growth) == len(positions["months"]) == 65 and len(budget["m"]) == 180):
         raise ValueError("快照范围不一致")
     return dict(account=account, positions=positions, growth=growth, budget=budget, dividend=dividend)

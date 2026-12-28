@@ -22,7 +22,7 @@
       m = plan(d),
       j = months.indexOf(m),
       g = d[3] + d[4]
-    const pending = months.find((v) => v.signal === d[0]),
+    const pending = window.CR.pendingFor(d),
       test = preview?.date === d[0] ? preview : null
     const trail = days.slice(0, i + 1),
       dates = trail.map((d) => d[0])
@@ -31,7 +31,7 @@
     const change = d[12] !== nextState(d)
     const now = d[12] ? '上证红利' : '防守组合'
     const status = change
-      ? `${days[i + 1]?.[0] || '下一交易日'} 收盘切换至${nextState(d) ? '上证红利' : '防守组合'}。`
+      ? `${days[i + 1]?.[0] || DATA.live?.next || '下一交易日'} 收盘切换至${nextState(d) ? '上证红利' : '防守组合'}。`
       : d[12]
         ? '偏离率还没达到退出线。持有期间，RSI 不触发退出。'
         : d[10] >= 0.06

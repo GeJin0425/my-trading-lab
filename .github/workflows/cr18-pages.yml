@@ -6,6 +6,11 @@ name: Publish CR18 V3
     paths:
       - "trading_lab/cr18/**"
       - ".github/workflows/cr18-pages.yml"
+  # UTC Monday–Friday. Beijing 18:17, then 00:30 and 07:35 the next morning.
+  schedule:
+    - cron: "17 10 * * 1-5"
+    - cron: "30 16 * * 1-5"
+    - cron: "35 23 * * 1-5"
   workflow_dispatch:
 
 permissions: {}
@@ -18,6 +23,10 @@ jobs:
   build:
     if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    outputs:
+      changed: ${{ steps.close.outputs.changed }}
+      before: ${{ steps.close.outputs.before }}
     permissions:
       contents: read
     defaults:
@@ -28,6 +37,7 @@ jobs:
       - name: Check out only CR18
         uses: actions/checkout@v6
         with:
+          ref: master
           persist-credentials: false
           sparse-checkout-cone-mode: false
           sparse-checkout: |
@@ -39,6 +49,39 @@ jobs:
           python3 -m cr18.funds
           python3 -m unittest discover -s tests -q
           python3 tools/build_public.py --check
+
+      - name: Fetch completed sessions and replay CR18
+        id: close
+        run: |
+          for attempt in 1 2 3; do
+            if python3 -u -m live.update; then
+              break
+            fi
+            if [[ "$attempt" == 3 ]]; then
+              echo "::error::No complete close available. Keeping the previous Pages release."
+              exit 1
+            fi
+            sleep "$((attempt * 60))"
+          done
+          echo "before=$(git hash-object live/records.json)" >> "$GITHUB_OUTPUT"
+          if cmp -s live/records.json build/live/records.json; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json, pathlib
+          data = json.loads(pathlib.Path("build/live/data.js").read_text()[11:].strip().removesuffix(";"))
+          s, row = data["live"], data["days"][-1]
+          assert s["asof"] == row[0] and abs(sum(row[3:10]) - 1) < 1e-8
+          print("### CR18 ·", row[0], "收盘")
+          print(f"净值 {row[1]:.6f} · 成长 {row[3]+row[4]:.2%} · 红利 {row[5]:.2%} · 防守及控波现金 {sum(row[6:10]):.2%}")
+          print()
+          print(s["next"], "收盘", "有调整" if s["changed"] else "无调仓",
+                "· 红利预算投向", "上证红利" if s["nextState"] else "防守组合")
+          if s["pending"]:
+              print(f' · 月调 {s["pending"]["side"]} {s["pending"]["growth"]:.2%}')
+          PY
 
       - name: Stage only the approved static files
         id: stage
@@ -61,7 +104,7 @@ jobs:
           if actual != allowed:
               raise SystemExit(f"Unexpected or missing public files: {sorted(actual ^ allowed)}")
           for name in sorted(allowed):
-              item = source / name
+              item = Path("build/live/data.js") if name == "data.js" else source / name
               if item.is_symlink() or not item.is_file() or item.stat().st_nlink != 1:
                   raise SystemExit(f"Expected a regular, unlinked file: {name}")
               copyfile(item, target / name)
@@ -71,14 +114,51 @@ jobs:
           done
           echo "path=$stage" >> "$GITHUB_OUTPUT"
 
+      - name: Save verified market observations for the archive job
+        if: steps.close.outputs.changed == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: cr18-closes
+          path: trading_lab/cr18/build/live/records.json
+          if-no-files-found: error
+          retention-days: 1
+
       - name: Upload CR18 site
         uses: actions/upload-pages-artifact@v4
         with:
           path: ${{ steps.stage.outputs.path }}
 
-  deploy:
+  archive:
     needs: build
-    if: github.ref == 'refs/heads/master'
+    if: needs.build.outputs.changed == 'true' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: cr18-closes
+          path: observations
+      # No checkout or execution of repository scripts in the write-enabled job.
+      - name: Append verified closes, refusing concurrent edits
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ needs.build.outputs.before }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' | gh api --silent --method PUT "repos/$GITHUB_REPOSITORY/contents/trading_lab/cr18/live/records.json" --input -
+          import base64, json, os, pathlib, datetime
+          payload = pathlib.Path("observations/records.json").read_bytes()
+          day = datetime.date.fromisoformat(json.loads(payload)[-1]["day"])
+          print(json.dumps(dict(message=f"CR18 · Archive verified close {day}", branch="master",
+                                sha=os.environ["BEFORE"], content=base64.b64encode(payload).decode())))
+          PY
+
+  deploy:
+    needs: [build, archive]
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/master' && needs.build.result == 'success' &&
+      (needs.archive.result == 'success' || needs.build.outputs.changed == 'false')
     runs-on: ubuntu-24.04
     permissions:
       pages: write

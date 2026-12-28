@@ -160,7 +160,7 @@ def _budget(ratio, gaps, returns):
     )
 
 
-def build_signals(data_dir: Path, output_dir: Path) -> None:
+def build_signals(data_dir: Path, output_dir: Path, *, extra_widths=None) -> None:
     """从 data/signals 生成可回放的月预算、每日执行状态和两份诊断表。"""
     source = data_dir / "signals"
     indices = _read(source / "indices.csv")
@@ -173,6 +173,11 @@ def build_signals(data_dir: Path, output_dir: Path) -> None:
         raise ValueError("指数需从首个信号往前 120 个收益日开始，且首笔须在次月执行")
     daily = dict(etf_signals(funds))
     widths = breadth(source)
+    # Only new month ends are supplied by the live PCF/MA200 collector.
+    for day, samples in (extra_widths or {}).items():
+        if day in widths or day not in days:
+            raise ValueError(f"{day} 不能覆盖归档或添加未知日期的宽度")
+        widths[day] = samples
     returns = []
     gaps = deque(maxlen=3)
     plans, states, signals, months = [], [], [], []

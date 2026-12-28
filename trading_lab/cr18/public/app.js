@@ -37,7 +37,12 @@
       dates.findLastIndex((x) => x <= iso),
     )
   const plan = (d) => months.findLast((m) => m.exec <= d[0])
-  const nextState = (d) => (d[12] ? +(d[10] < 0.06) : +(d[10] < -0.025 || d[11] < 30))
+  const nextState = (d) =>
+    d[0] === DATA.live?.asof
+      ? DATA.live.nextState
+      : d[12]
+        ? +(d[10] < 0.06)
+        : +(d[10] < -0.025 || d[11] < 30)
   const action = (d) =>
     d[12] ? (nextState(d) ? '继续持有红利' : '触发转防守') : nextState(d) ? '触发转红利' : '维持防守'
   const orders = days.map((d, i) => (i === 0 || d[18] ? i : -1)).filter((i) => i >= 0)
@@ -223,9 +228,39 @@
       <div class="assets">${assets.map(([name, code, c], k) => `<div class="asset${weight[k] ? '' : ' muted'}">${key(c)}${name} <small>${code}</small><b>${pct(weight[k])}</b></div>`).join('')}</div>
       <div class="hold-foot"><span>上次调仓　${dates[orders.findLast((j) => j <= i)]}</span><button class="link" data-open="ledger">查看明细 ↗</button></div>`
   }
+  const pendingFor = (d) =>
+    months.find((m) => m.signal === d[0]) ||
+    (DATA.live?.pending?.signal === d[0] ? DATA.live.pending : null)
+
+  // The published position is the closing mark. Tomorrow's instruction has no execution price yet.
+  function showPlan() {
+    const box = $('closePlan'),
+      live = DATA.live
+    if (!live || live.asof !== dates[last]) return
+    const d = days[i],
+      pending = pendingFor(d),
+      flip = nextState(d) !== d[12]
+    const today = i === last
+    const when = today ? live.next : dates[i + 1]
+    const stale = today && Date.now() >= Date.parse(when + 'T15:00:00+08:00')
+    const changes = []
+    if (pending) changes.push('月调至' + pending.side + ' ' + pct(pending.growth))
+    if (flip) changes.push(nextState(d) ? '防守转上证红利' : '上证红利转防守')
+    if (!changes.length) changes.push('无调仓 · ' + action(d))
+    const precision = live.origin === 'tencent' ? '　创业板采用腾讯两位小数收盘，待国证复核' : ''
+    const check = live.updated.slice(5, 16).replace('T', ' ')
+    const info = stale
+      ? '新收盘数据尚未通过核验，请以标注日期为准。'
+      : today
+        ? '北京 ' + check + ' 核验' + precision
+        : '历史复盘 · ' + d[0] + ' 信号'
+    box.hidden = !['overview', 'signals'].includes(tab)
+    box.classList.toggle('late', stale)
+    box.innerHTML = `<span><b>${when} 收盘</b>　${changes.join('，')}</span><small>${info}</small>`
+  }
   function quick(d, m) {
     const row = (name, v) => `<div><small>${name}</small><b>${v}</b></div>`
-    const pending = months.find((x) => x.signal === d[0])
+    const pending = pendingFor(d)
     const next = pending
       ? `${pending.exec} 收盘将执行新目标 ${pct(pending.growth)}，标的为${pending.side}。`
       : DATA.preview?.date === d[0]
@@ -274,6 +309,7 @@
     return u.href
   }
   function controls() {
+    showPlan()
     $('date').value = dates[i]
     $('nDays').innerHTML =
       tab === 'overview'
@@ -388,6 +424,7 @@
     plan,
     legend,
     nextState,
+    pendingFor,
     action,
     toast,
   }
@@ -396,6 +433,13 @@
     $(id).max = dates[last]
   }
   $('asof').textContent = dates[last]
+  if (DATA.live) {
+    $('modeLabel').textContent = '收盘模拟'
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) showPlan()
+    })
+    setInterval(showPlan, 60000)
+  }
 
   $('prev').onclick = () => select(i - 1)
   $('next').onclick = () => select(i + 1)

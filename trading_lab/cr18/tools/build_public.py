@@ -146,14 +146,14 @@ def drift(inputs, out):
                 check(float(order[label]), amount, day + " " + label + "不一致")
         check(nav + turnover * FEE, gross, day + " 费用不平")
         yield day, nav, [held[j] / nav for j in PUBLIC_ORDER], turnover / gross, (
-            pre if turnover else None
+            pre if i and (monthly or changed) else None
         )
     require(not orders, "发现未匹配的调仓记录")
 
 
-def build(data=ROOT / "data", out=ROOT / "build"):
+def build(data=ROOT / "data", out=ROOT / "build", *, rolling=False):
     inputs = load_inputs(data, out)
-    snapshot = series(data, out)
+    snapshot = series(data, out, rolling=rolling)
     budget = snapshot["budget"]
     require(
         set(budget) == {"m", "days"}
