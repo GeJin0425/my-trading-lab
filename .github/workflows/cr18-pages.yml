@@ -123,7 +123,7 @@ jobs:
           echo "::warning::GR50 quotes or rates unavailable. Keeping the previous data."
           old="$RUNNER_TEMP/previous.js"
           if curl -fsS --max-time 30 -o "$old" https://gejin0425.github.io/my-trading-lab/gr50/data.js \
-            && [[ "$(head -c 37 "$old")" == 'window.GR50={"format":4,"version":"1.0' ]] && node --check "$old"; then
+            && [[ "$(head -c 37 "$old")" == 'window.GR50={"format":5,"version":"1.0' ]] && node --check "$old"; then
             cp "$old" "$RUNNER_TEMP/site/data.js"
           fi
 

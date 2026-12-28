@@ -27,9 +27,10 @@ from ur30.live import fetch_csv  # noqa: E402
 from ur30.strategy import align_rates, confirmed_bear  # noqa: E402
 
 VERSION = "1.0"
-FORMAT = 4  # data.js 的内容格式有变化就加一，发布流程据此判断旧数据还能不能用
+FORMAT = 5  # data.js 的内容格式有变化就加一，发布流程据此判断旧数据还能不能用
 TREND = S.ROOT.parent / "trend"
-CODES = {"纳指": "sh513100", "标普": "sh513500", "创业板": "sz159915", "科创50": "sh588000",
+# 回测用 513100 和 513500，因为它们历史最长；模拟账户从建仓起用下面这两只。
+CODES = {"纳指": "sz159632", "标普": "sh513650", "创业板": "sz159915", "科创50": "sh588000",
          "红利": "sh515180", "国债": "sh511260", "货币": "sh511880"}
 
 

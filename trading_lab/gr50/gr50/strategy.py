@@ -15,7 +15,7 @@ sys.path.append(str(ROOT.parent / "trend"))
 from trend import strategy as china  # noqa: E402
 
 BASE = "2026-12-28"      # history.csv 的最后一天，也是模拟账户的起点
-START = "2014-01-15"     # 513500 上市日，回测从这里开始
+START = "2014-01-15"     # 回测用的 513500 上市日，回测从这里开始
 
 US_SHARE = 0.50          # 美股部分的上限，纳指和标普合计
 TARGET_VOL = 0.36        # 倍数 = 36% ÷ QQQ 的 20 日年化波动率

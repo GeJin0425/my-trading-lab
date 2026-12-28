@@ -94,6 +94,9 @@ class Feed(unittest.TestCase):
             self.assertAlmostEqual(w[4], dividend)
             self.assertAlmostEqual(sum(w), 1)
 
+    def test_live_etfs(self):
+        self.assertEqual((live.CODES["纳指"], live.CODES["标普"]), ("sz159632", "sh513650"))
+
     def test_drawdown(self):
         self.assertEqual(live.drawdown([1, 2, 1, 3]), [0, 0, -.5, 0])
 
