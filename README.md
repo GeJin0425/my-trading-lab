@@ -4,7 +4,7 @@
 
 ## CR18　中国轮动 18
 
-[进入 V3 进取增强项目](trading_lab/cr18/)　·　[策略手册](trading_lab/cr18/docs/strategy.md)　·　[PDF](trading_lab/cr18/docs/CR18-V3.pdf)　·　[交互看板说明](trading_lab/cr18/dashboard/README.md)
+[CR18 在线看板](https://gejin0425.github.io/my-trading-lab/)　·　[进入 V3 进取增强项目](trading_lab/cr18/)　·　[策略手册](trading_lab/cr18/docs/strategy.md)　·　[PDF](trading_lab/cr18/docs/CR18-V3.pdf)　·　[交互看板说明](trading_lab/cr18/dashboard/README.md)
 
 成长仓在创业板指和科创50之间轮换，红利预算在上证红利和分散防守基金之间切换。项目包含收盘信号、组合回测、逐日仓位和核验测试。历史模拟截至 2026 年 12 月 25 日。
 

@@ -2,7 +2,7 @@
 
 **每月确定成长仓，每天检查红利信号。** 这套 A 股轮动策略在创业板指和科创50之间选择成长资产，在上证红利与三只防守基金之间切换其余预算。18 代表组合年化波动目标。
 
-[策略手册](docs/strategy.md) · [六页 PDF](docs/CR18-V3.pdf) · [交互看板](dashboard/README.md) · [逐日仓位](data/reference/daily.csv) · [数据与复算](docs/reproduce.md) · [Change Log](archive/CHANGELOG.md)
+[CR18 在线看板](https://gejin0425.github.io/my-trading-lab/) · [策略手册](docs/strategy.md) · [六页 PDF](docs/CR18-V3.pdf) · [交互看板](dashboard/README.md) · [逐日仓位](data/reference/daily.csv) · [数据与复算](docs/reproduce.md) · [Change Log](archive/CHANGELOG.md)
 
 ![CR18 V3 和沪深 300 全收益的净值、回撤与历史表现](docs/assets/cr18.svg)
 
@@ -12,6 +12,7 @@
 
 | 想做的事 | 入口 |
 |---|---|
+| 在线复盘与核算收益来源 | 打开[CR18 在线看板](https://gejin0425.github.io/my-trading-lab/)，在收益分析中选择月份，点“总览查看”核对各资产贡献和交易费用 |
 | 看懂上一次调仓 | [策略手册](docs/strategy.md)用 11 月 30 日和 12 月 1 日说明信号日与执行日 |
 | 拖动日期，核对每一天持有什么 | 下载项目后打开 [dashboard/index.html](dashboard/index.html)，可切换深浅主题、展开持仓并导出 CSV |
 | 确认信号是怎样算出的 | [输入来源与计算规则](docs/signals.md)涵盖成分样本、复权、宽度与波动率 |
@@ -59,6 +60,7 @@ python -m unittest discover -s tests -q
 ## 项目边界
 
 - `cr18/` 是现行计算代码，`data/` 是冻结行情、历史样本与核对表，`tests/` 是可重复的检查。
+- [`public/`](public/) 是独立静态网站，包含七项持仓、月度目标、每日信号、调仓明细、收益热力表和回撤分析。支持直接打开 `public/index.html`，也可用 [GitHub Pages](docs/reproduce.md#在线静态看板) 查看。
 - `dashboard/` 提供五个本地交互视图，`tools/` 从计算结果重建图表与手册。2011 年起的比值仅提供背景，完整账户回测从 2021 年 8 月开始。
 - `archive/` 保存旧规则、选参实验和复算环境。日常运行不调用这里的脚本。
 - 研究依赖历史 ETF 申赎清单来近似指数成分。数据来自第三方，保持私有使用。历史结果不代表未来收益。

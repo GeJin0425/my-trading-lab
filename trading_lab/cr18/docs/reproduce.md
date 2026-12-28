@@ -4,7 +4,7 @@
 
 ## 取出一个独立副本
 
-已下载项目压缩包时，解压并进入含 `cr18/`、`tests/` 和 `data/` 的目录即可。使用 Git 克隆时，可以只检出本项目。需要该私有仓库的读取权限。
+已下载项目压缩包时，解压并进入含 `cr18/`、`tests/` 和 `data/` 的目录即可。使用 Git 克隆时，可以只检出本项目。
 
 ```bash
 git clone --filter=blob:none --sparse https://github.com/GeJin0425/my-trading-lab.git
@@ -71,6 +71,27 @@ cd trading_lab/cr18
 3. 运行 `python -m cr18 --no-verify --output next-run`，逐行比较重叠区间。若差异来自行情源修订，保留原值、修订值、日期与依据，再决定是否更新核对表。不要将新结果直接复制成自己的验收依据。
 4. 复核信号日、执行日、成交额和调后权重。缺少下一交易日时只能观察末日信号。特别注意复权价格尺度、分红日和卖出阈值。
 5. 看板生成器当前锁定本次区间。扩展时同步调整日期、窗口、分位正好居中时的双持显示、静态说明和测试预期。生成新快照后再更新手册中的日期、指标和历史案例。
+
+## 在线静态看板
+
+[打开 CR18 看板](https://gejin0425.github.io/my-trading-lab/) · [轮动信号](https://gejin0425.github.io/my-trading-lab/#signals) · [调仓明细](https://gejin0425.github.io/my-trading-lab/#ledger) · [收益分析](https://gejin0425.github.io/my-trading-lab/#returns)
+
+网页使用与离线看板相同的 V3 研究快照。它不抓取每日行情，页面数据日期以快照最后一个交易日为准。更新历史样本前，请先完成上节的数据和验收口径复核，再从本项目目录运行以下命令。
+
+```bash
+python3 -m cr18
+python3 -m cr18.funds
+python3 tools/build_public.py
+python3 -m unittest discover -s tests -q
+python3 tools/build_public.py --check
+```
+
+本地打开 [public/index.html](../public/index.html) 即可预览，文件要与同目录的脚本、样式和图标放在一起。旧版 `dashboard/` 仍可独立使用。
+
+- `public/data.js` 只保存聚合模拟结果和规则观察值。生成器逐日复核账户、已执行月度目标、红利状态、交易前后市值与费用。末日试算单列，不作为已执行目标。
+- 复盘日控制持仓和信号。上方统计及收益贡献使用所选区间两端的收盘净值。贡献按每日调仓前市值减前一日收盘持仓市值计算，交易费用单列。费用贡献以区间期初净值为分母，逐日费用率以当日调仓前净值为分母。
+- [发布工作流](../../../.github/workflows/cr18-pages.yml) 在 `master` 收到本项目或流程文件的变更后运行，也可从 Actions 手动触发。先重放冻结样本、核验数据与脚本，再将九个静态文件单独发布到 GitHub Pages。输入行情、其他项目和构建目录不进入发布包。
+- 仅推送工作流或页面改动不会延长数据日期。若公开数据与重新计算的结果不同，部署会中止，需先复核差异。
 
 ## 二次发布
 

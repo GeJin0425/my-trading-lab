@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>CR18 · 中国轮动 18 ｜ 进取增强 V3</title>
+    <meta name="theme-color" content="#0b1119" />
+    <meta
+      name="description"
+      content="按交易日复盘 CR18 进取增强 V3。对照沪深 300 全收益，查看成长轮动、红利择时、仓位变动和费后收益。历史模拟，非实时行情。"
+    />
+    <link rel="icon" href="mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="style.css" />
+    <script>
+      try {
+        const mode = localStorage.getItem('cr18-public-theme') || 'dark'
+        document.documentElement.dataset.theme =
+          mode === 'auto'
+            ? matchMedia('(prefers-color-scheme: light)').matches
+              ? 'light'
+              : 'dark'
+            : mode
+      } catch {}
+    </script>
+    <script defer src="data.js"></script>
+    <script defer src="charts.js"></script>
+    <script defer src="signals.js"></script>
+    <script defer src="ledger.js"></script>
+    <script defer src="returns.js"></script>
+    <script defer src="app.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">跳至内容</a>
+    <header class="mast">
+      <div class="wrap mast-in">
+        <a class="brand" href="#overview" aria-label="CR18 组合总览"
+          ><img src="mark.svg" width="33" height="33" alt="" />CR18</a
+        >
+        <nav aria-label="看板分区" id="tabs">
+          <a href="#overview">组合总览</a><a href="#signals">轮动信号</a><a href="#ledger">调仓记录</a
+          ><a href="#returns">收益分析</a><a href="#guide">策略手册</a>
+        </nav>
+        <div class="ops">
+          <button
+            class="btn icon"
+            id="share"
+            title="复制页面和复盘日链接"
+            aria-label="复制页面和复盘日链接"
+          >
+            <svg viewBox="0 0 24 24">
+              <path
+                d="M10 13a5 5 0 0 0 7 .6l3-3a5 5 0 1 0-7-7l-2 2m3 5.4a5 5 0 0 0-7-.6l-3 3a5 5 0 1 0 7 7l2-2"
+              />
+            </svg>
+          </button>
+          <button class="btn icon" id="theme" title="切换主题" aria-label="切换主题"></button>
+          <button class="btn" id="export">
+            <svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5" /></svg>导出<span
+              class="optional"
+              >数据</span
+            >
+          </button>
+        </div>
+      </div>
+    </header>
+    <main class="wrap" id="main">
+      <div class="heading">
+        <div>
+          <div class="hline">
+            <h1 id="title">中国轮动 18</h1>
+            <span class="tag">进取增强 V3</span>
+          </div>
+          <div class="sub">
+            <span class="dot"></span>历史模拟 <span class="sep">/</span> 数据截至
+            <span id="asof"></span> 收盘<span class="optional" id="nDays"></span>
+          </div>
+        </div>
+        <div class="cal" id="cal">
+          <span class="muted">复盘日</span>
+          <div class="dategroup">
+            <button id="prev" aria-label="上一交易日">‹</button
+            ><input id="date" type="date" aria-label="选择复盘日" /><button
+              id="next"
+              aria-label="下一交易日"
+            >
+              ›
+            </button>
+          </div>
+          <button id="latest" class="btn">最近收盘</button>
+        </div>
+      </div>
+      <noscript>请启用浏览器的 JavaScript 以加载交互图表。</noscript>
+      <div id="error" role="alert" hidden></div>
+      <div id="overview" class="view" hidden>
+        <div class="tools">
+          <div id="period" class="caption"></div>
+          <div class="filter">
+            <div class="seg" id="ranges">
+              <button data-r="1m">近月</button><button data-r="ytd">今年</button
+              ><button data-r="1y">1 年</button><button data-r="3y">3 年</button
+              ><button data-r="5y">5 年</button><button data-r="all">全期</button
+              ><button data-r="custom">自定义</button>
+            </div>
+          </div>
+        </div>
+        <form class="custom" id="custom" hidden>
+          <input type="date" id="from" required aria-label="区间起点" /> 至
+          <input id="until" type="date" required aria-label="区间终点" /><button class="btn">
+            应用区间
+          </button>
+        </form>
+        <div id="metrics" class="panel"></div>
+        <div class="overview-grid">
+          <section class="panel perf">
+            <div class="panelhead">
+              <h2>组合走势</h2>
+              <div class="seg" id="plots">
+                <button data-plot="nav">净值</button><button data-plot="dd">回撤</button
+                ><button data-plot="rel">相对净值</button><button data-plot="weight">仓位</button>
+              </div>
+            </div>
+            <div id="legend" class="legend"></div>
+            <div id="chart" class="graph main-chart"></div>
+            <div class="scrub">
+              <button id="backTrade" title="跳到区间内前一调仓日" aria-label="前一调仓日">‹</button
+              ><input id="scrub" type="range" aria-label="组合走势复盘日" min="0" step="1" /><button
+                id="nextTrade"
+                title="跳到区间内后一调仓日"
+                aria-label="后一调仓日"
+              >
+                ›
+              </button>
+            </div>
+            <div class="row meta">
+              <span id="dayRead"></span><button id="showTrade" class="link">调仓记录 ↗</button>
+            </div>
+          </section>
+          <section class="panel hold">
+            <div class="panelhead">
+              <h2>收盘配置</h2>
+              <span id="holdDate" class="meta"></span>
+            </div>
+            <div id="mix"></div>
+          </section>
+        </div>
+        <div class="signal-grid" id="quick"></div>
+        <section class="panel" id="attribution"></section>
+        <section class="panel" id="capital">
+          <div class="panelhead">
+            <h2>持仓金额试算</h2>
+            <label for="cash">模拟组合市值（元）</label
+            ><input
+              type="number"
+              min="1"
+              max="1000000000000"
+              step="any"
+              inputmode="decimal"
+              value="100000"
+              id="cash"
+            />
+          </div>
+          <div id="allocation"></div>
+        </section>
+      </div>
+      <div id="signals" class="view" hidden></div>
+      <div id="ledger" class="view" hidden></div>
+      <div id="returns" class="view" hidden></div>
+      <div id="guide" class="view" hidden>
+        <div class="guide-grid">
+          <section class="panel prose">
+            <span class="eyebrow">01　/　组合结构</span>
+            <h2>18 是年化波动目标</h2>
+            <p>
+              CR18
+              每月决定成长仓的总规模和跟踪指数，另用每日红利信号决定剩余可投资资金的去向。控波现金收益按零计算。18%
+              不是收益承诺或回撤上限。
+            </p>
+            <div class="flow">
+              <strong>月末收盘</strong><span>算成长预算、选择指数</span><strong>每日收盘</strong
+              ><span>检查红利持仓状态</span><strong>次交易日收盘</strong><span>合并执行，扣除费用</span>
+            </div>
+            <p>
+              业绩从 2021 年 8 月 2 日收盘起算。更早的 R 比值与预算试算只展示规则背景。实盘 ETF
+              有跟踪误差，回测成长仓使用全收益指数。159915 和 588000 仅作产品示例。
+            </p>
+          </section>
+          <section class="panel prose">
+            <span class="eyebrow">02　/　预算</span>
+            <h2>先看点位比，再看市场宽度</h2>
+            <p>
+              创业板指 399006 除以中证红利 000922 得到 R，两者为价格指数。R 低于 0.35
+              时，控波前成长预算直接设为 60%。否则，计算两条全收益指数日收益近 120
+              日的标准差，用红利波动除以两者波动之和。若 R 大于 0.70，先减 20 个百分点。
+            </p>
+            <p>
+              宽度为收盘严格高于自身 200
+              日均线的有效成分股占比。用最近三个月末创业板与红利的宽度差均值的一半修正预算，最多增减 15
+              个百分点。价格调整与宽度调整后各限制在 0 到 100%。
+            </p>
+            <p>
+              按上述预算和剩余比例固定加权两条指数的近 60 日收益，计算年化波动。配置系数为 18%
+              除以该波动，最高为 1。成长、红利预算同时乘以系数，余额留为控波现金。
+            </p>
+          </section>
+          <section class="panel prose">
+            <span class="eyebrow">03　/　成长轮动</span>
+            <h2>用全收益比值选择相对落后者</h2>
+            <p>
+              Q 为创业板指全收益 399606 除以科创 50 全收益 000688CNY01，含当日共 121
+              日排序，并列取平均名次。月末分位低于 50% 时选创业板指，高于 50% 时选科创 50，恰好等于 50%
+              则平分成长仓。相对落后可能持续。
+            </p>
+            <p>信号日与执行日分开记录。月中最新分位只为观察，选中的指数与预算以已执行月度决策为准。</p>
+          </section>
+          <section class="panel prose">
+            <span class="eyebrow">04　/　红利与防守</span>
+            <h2>红利择时使用上证红利 ETF</h2>
+            <p>
+              这里的标的是 510880，与预算计算时使用的中证红利指数不同。防守中，若前复权收盘偏离 250
+              日均线低于 −2.5%，或 14 日 RSI 低于
+              30，次交易日收盘切换至红利。持有红利时，偏离率达到或超过 6% 才退出。
+            </p>
+            <p>
+              进入防守或月调仓时，国债 ETF 511260 最多占总资产 20%，其余预算由短融 ETF 511360 与银华日利
+              511880 平分。调仓后随市值漂移，可能超过 20%。债券、短融和货币基金也有风险。
+            </p>
+          </section>
+          <section class="panel prose wide">
+            <span class="eyebrow">05　/　核对口径</span>
+            <h2>如何读这些数字</h2>
+            <p>
+              策略与沪深 300 全收益指数 H00300 按区间首日收盘归一。年化收益使用实际自然日与 365.25
+              天折算，年化波动使用日收益样本标准差乘
+              √242。回撤相对区间内此前最高收盘净值。相对净值为归一后的策略净值除以基准净值。收益差用百分点表示。
+            </p>
+            <p>
+              首次建仓免费。后续按单边成交额 0.10%
+              计费，同日月调与红利动作合并计费。基准未扣交易成本。收益分析的年、月口径从上期末收盘计算，首段从样本首日开始。持仓金额试算按所选日权重分配，未模拟整手或实际成交。
+            </p>
+            <p>
+              数据来自 CR18 V3 冻结研究样本，指数行情来自国证指数和中证指数。历史 ETF
+              申赎名单近似指数成分，含样本内选参。未纳入额外滑点、实际买卖价差和成交限制。页面不会请求账户数据，不提供实时行情或交易指令。
+            </p>
+          </section>
+        </div>
+      </div>
+      <footer>
+        <span
+          >CR18　·　中国轮动 18　<span class="footdiv">/</span
+          >　历史研究快照，非实时行情。模拟结果不代表未来表现。</span
+        ><a href="#guide">口径与风险说明 ↗</a>
+      </footer>
+    </main>
+    <div id="toast" role="status" hidden></div>
+  </body>
+</html>
