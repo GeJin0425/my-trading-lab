@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>UR30 · 美国轮动 30</title>
+<meta name="description" content="UR30 模拟账户看板：净值、回撤、仓位和 QQQ 与伯克希尔的差距。历史为回测，不连接券商。" />
+<link rel="icon" href="mark.svg" type="image/svg+xml" />
+<link rel="stylesheet" href="style.css" />
+<script>try{document.documentElement.dataset.theme=localStorage.getItem('ur30-theme')||'dark'}catch{}</script>
+<script defer src="data.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+<header class="mast"><div class="wrap bar">
+  <a class="brand" href="#top"><img src="mark.svg" width="30" height="30" alt="" />UR30</a>
+  <nav><a href="#nav">净值</a><a href="#weights">仓位</a><a href="#gap">差距</a><a href="#rules">规则</a><a href="../">CR18</a></nav>
+  <button id="theme" class="btn">切换主题</button>
+</div></header>
+<main class="wrap" id="top">
+  <h1>美国轮动 30</h1>
+  <p class="muted">QQQ 控波加伯克希尔轮动。数据截至 <b id="asof"></b> 收盘。<span id="stale" class="warn" hidden></span></p>
+  <noscript>请启用 JavaScript 以加载图表。</noscript>
+  <section class="cards" id="cards"></section>
+  <section class="panel">
+    <h2>最新持仓与目标</h2>
+    <p class="muted" id="plan"></p>
+    <div class="scroll"><table id="holdings"></table></div>
+  </section>
+  <section class="panel" id="nav">
+    <div class="head"><h2>净值</h2><div class="seg" id="ranges" role="group" aria-label="时间范围"></div></div>
+    <p class="muted">区间起点为 1，对数坐标。<span id="period"></span></p>
+    <div class="legend" id="lineLegend"></div>
+    <div class="plot" id="navPlot"></div>
+    <h3>回撤</h3>
+    <p class="muted">离历史前高的跌幅，每周取最深值。</p>
+    <div class="plot" id="ddPlot"></div>
+  </section>
+  <section class="panel" id="weights">
+    <h2>仓位变动</h2>
+    <p class="muted">UR30 各资产占账户的比例。现金类包括 SGOV，以及闲钱配的 GLDM 和 VGIT。</p>
+    <div class="legend" id="weightLegend"></div>
+    <div class="plot" id="weightPlot"></div>
+  </section>
+  <section class="panel" id="gap">
+    <h2>QQQ 与伯克希尔的差距</h2>
+    <p class="muted">QQQ ÷ 伯克希尔，比过去 5 年中位数高或低多少。高于 0 表示 QQQ 相对偏贵。</p>
+    <div class="plot" id="gapPlot"></div>
+  </section>
+  <section class="panel" id="rules">
+    <h2>规则</h2>
+    <ol>
+      <li><b>核心 80%：</b>目标倍数为 30% ÷ QQQ 的 20 日年化波动率，最高 2 倍。连续 3 天低于 200 日线减半，连续 3 天收回后恢复。</li>
+      <li><b>伯克希尔 0%–40%：</b>从核心里挪。QQQ ÷ 伯克希尔在过去 3、4、5、6、7 年里的分位各打一分，50% 及以下为 0，100% 为 1，取平均后乘 40%。每月首个交易日检查。</li>
+      <li><b>GDE、DBMF 各 10%：</b>固定不动。</li>
+      <li><b>执行：</b>收盘出信号，下一交易日收盘成交。核心倍数偏离目标 20% 以上才调。</li>
+    </ol>
+    <h3>看图前要知道</h3>
+    <ul>
+      <li>2026-12-24 以前是回测，规则经过反复比较后选定，实际效果应打折。之后是从现金重新起步的模拟账户。</li>
+      <li>含分红，单边成本 0.05%，未计税。QLD、GDE、DBMF 上市前用替代数据，DBMF 的替代最粗糙。</li>
+      <li>不连接券商，不自动下单，不构成投资建议。</li>
+    </ul>
+  </section>
+  <section class="panel"><h2>模拟账户调仓记录</h2><div class="scroll"><table id="trades"></table></div></section>
+</main>
+<div id="tip" role="status" hidden></div>
+</body>
+</html>

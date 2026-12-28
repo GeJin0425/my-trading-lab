@@ -10,11 +10,18 @@
 
 [![CR18 历史净值和回撤](trading_lab/cr18/docs/assets/cr18.svg)](trading_lab/cr18/)
 
+## UR30　美国轮动 30
+
+[UR30 在线看板](https://gejin0425.github.io/my-trading-lab/ur30/)　·　[进入项目](trading_lab/ur30/)　·　[策略手册](trading_lab/ur30/docs/strategy.md)
+
+QQQ 按波动率调整倍数，相对伯克希尔偏贵时换入一部分伯克希尔，另有 GDE 和 DBMF 各 10%。模拟账户从 2026 年 12 月 24 日起步，按美股收盘自动续算。
+
 ## 研究目录
 
 | 项目 | 入口 |
 |---|---|
 | 中国市场资产配置 | [CR18 策略与代码](trading_lab/cr18/) · [历次研究](trading_lab/cr18/archive/CHANGELOG.md) |
+| 美国市场轮动 | [UR30 策略与代码](trading_lab/ur30/) |
 | 美股组合 | [组合说明与跟踪](trading_lab/us_portfolio/) |
 | 公司研究 | [按公司浏览分析报告](company_analysis/) |
 

@@ -5,6 +5,7 @@ name: Publish CR18 V3
     branches: [master]
     paths:
       - "trading_lab/cr18/**"
+      - "trading_lab/ur30/**"
       - ".github/workflows/cr18-pages.yml"
   # UTC Monday–Friday. Beijing 18:17, then 00:30 and 07:35 the next morning.
   schedule:
@@ -20,8 +21,60 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
+  # Runs apart from CR18: third-party packages stay here, and a failure never blocks CR18.
+  ur30:
     if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+        working-directory: trading_lab/ur30
+    steps:
+      - name: Check out only UR30
+        uses: actions/checkout@v6
+        with:
+          ref: master
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /trading_lab/ur30/
+
+      - name: Install and test
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q -r requirements.txt
+          "$RUNNER_TEMP/venv/bin/python" -m unittest discover -s tests -q
+
+      - name: Replay UR30, or keep the published data
+        run: |
+          mkdir -p "$RUNNER_TEMP/site"
+          cp public/{index.html,mark.svg,style.css,app.js,data.js} "$RUNNER_TEMP/site/"
+          for attempt in 1 2 3; do
+            if "$RUNNER_TEMP/venv/bin/python" -m ur30.live --site "$RUNNER_TEMP/site" | tee -a "$GITHUB_STEP_SUMMARY"; then
+              exit 0
+            fi
+            sleep "$((attempt * 45))"
+          done
+          echo "::warning::UR30 quotes unavailable. Keeping the previous data."
+          old="$RUNNER_TEMP/previous.js"
+          if curl -fsS --max-time 30 -o "$old" https://gejin0425.github.io/my-trading-lab/ur30/data.js \
+            && [[ "$(head -c 12 "$old")" == "window.UR30=" ]] && node --check "$old"; then
+            cp "$old" "$RUNNER_TEMP/site/data.js"
+          fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ur30-site
+          path: ${{ runner.temp }}/site
+          if-no-files-found: error
+          retention-days: 1
+
+  build:
+    needs: ur30
+    if: ${{ !cancelled() && github.ref == 'refs/heads/master' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     outputs:
@@ -83,11 +136,18 @@ jobs:
               print(f' · 月调 {s["pending"]["side"]} {s["pending"]["growth"]:.2%}')
           PY
 
+      - name: Fetch the UR30 page
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: ur30-site
+          path: ${{ runner.temp }}/ur30-site
+
       - name: Stage only the approved static files
         id: stage
         run: |
           stage="$(mktemp -d "$RUNNER_TEMP/cr18-pages.XXXXXXXX")"
-          python3 - "$stage" <<'PY'
+          python3 - "$stage" "$RUNNER_TEMP/ur30-site" <<'PY'
           from pathlib import Path
           from shutil import copyfile
           import sys
@@ -108,8 +168,20 @@ jobs:
               if item.is_symlink() or not item.is_file() or item.stat().st_nlink != 1:
                   raise SystemExit(f"Expected a regular, unlinked file: {name}")
               copyfile(item, target / name)
+
+          extra = Path(sys.argv[2])
+          names = {"index.html", "mark.svg", "style.css", "app.js", "data.js"}
+          if extra.is_dir() and {item.name for item in extra.iterdir()} == names:
+              (target / "ur30").mkdir()
+              for name in sorted(names):
+                  item = extra / name
+                  if item.is_symlink() or not item.is_file():
+                      raise SystemExit(f"Expected a regular file: ur30/{name}")
+                  copyfile(item, target / "ur30" / name)
+          else:
+              print("::warning::UR30 page missing from this release.")
           PY
-          for script in "$stage"/*.js; do
+          for script in $(find "$stage" -name '*.js'); do
             node --check "$script"
           done
           echo "path=$stage" >> "$GITHUB_OUTPUT"
@@ -130,7 +202,9 @@ jobs:
 
   archive:
     needs: build
-    if: needs.build.outputs.changed == 'true' && github.ref == 'refs/heads/master'
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      needs.build.outputs.changed == 'true' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
