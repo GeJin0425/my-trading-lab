@@ -428,7 +428,7 @@
       btn('export').disabled = !range.length
       show()
     }
-    function filter() {
+    function filter(updateDate = true) {
       const test = choices.find((c) => c[0] === kind.value)[2]
       filtered = all.filter(
         (e) =>
@@ -438,7 +438,7 @@
           (!to.value || e.d[0] <= to.value),
       )
       current = filtered.includes(current) ? current : filtered[0]
-      if (current) {
+      if (current && updateDate) {
         cursor = current.i
         window.CR.reflectOrder(current.i)
       }
@@ -499,6 +499,7 @@
           break
       }
     }
-    filter()
+    // Visiting the log should not replace the latest signal date with an older execution.
+    filter(false)
   }
 })()
