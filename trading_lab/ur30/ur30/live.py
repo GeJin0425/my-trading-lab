@@ -104,7 +104,7 @@ def write_site(live, folder):
             raise SystemExit("数据里有无效数字")
         for y in x.values() if isinstance(x, dict) else x if isinstance(x, list) else ():
             check(y)
-    data = {"version": "1.1", "groups": list(GROUPS), "history": history(), "live": live}
+    data = {"version": "1.1", "format": 2, "groups": list(GROUPS), "history": history(), "live": live}
     check(data)
     text = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     Path(folder, "data.js").write_text(f"window.UR30={text};\n", encoding="utf-8")
