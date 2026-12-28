@@ -1,9 +1,10 @@
-name: Publish CR18 V3
+name: Publish Trading Lab
 
 "on":
   push:
     branches: [master]
     paths:
+      - "trading_lab/trend/**"
       - "trading_lab/cr18/**"
       - "trading_lab/ur30/**"
       - ".github/workflows/cr18-pages.yml"
@@ -21,7 +22,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Runs apart from CR18: third-party packages stay here, and a failure never blocks CR18.
+  # Runs apart: third-party packages stay here, and a failure never blocks the other pages.
   ur30:
     if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-24.04
@@ -72,69 +73,81 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # 趋势版 is the home page and must succeed. CR18 only supplies the comparison line and its old page.
   build:
     needs: ur30
     if: ${{ !cancelled() && github.ref == 'refs/heads/master' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     outputs:
-      changed: ${{ steps.close.outputs.changed }}
-      before: ${{ steps.close.outputs.before }}
+      changed: ${{ steps.records.outputs.changed }}
     permissions:
       contents: read
     defaults:
       run:
         shell: bash
-        working-directory: trading_lab/cr18
+        working-directory: trading_lab
     steps:
-      - name: Check out only CR18
+      - name: Check out the two China strategies
         uses: actions/checkout@v6
         with:
           ref: master
           persist-credentials: false
           sparse-checkout-cone-mode: false
           sparse-checkout: |
+            /trading_lab/trend/
             /trading_lab/cr18/
 
-      - name: Verify the frozen portfolio and public data
-        run: |
-          python3 -m cr18
-          python3 -m cr18.funds
-          python3 -m unittest discover -s tests -q
-          python3 tools/build_public.py --check
+      - name: Verify the frozen 趋势版 backtest and rules
+        working-directory: trading_lab/trend
+        run: python3 -m unittest discover -s tests -q
 
-      - name: Fetch completed sessions and replay CR18
-        id: close
+      - name: Update CR18, or keep its archived closes
+        working-directory: trading_lab/cr18
+        run: |
+          update() {
+            python3 -m cr18 && python3 -m cr18.funds \
+              && python3 -m unittest discover -s tests -q \
+              && python3 tools/build_public.py --check \
+              && { python3 -u -m live.update || { sleep 60; python3 -u -m live.update; }; }
+          }
+          if ! update; then
+            echo "::warning::CR18 did not update. Its line stops at the last archived close."
+            python3 -m live.update --offline || {
+              mkdir -p build/live
+              cp public/data.js build/live/data.js
+              cp live/records.json build/live/records.json
+            }
+          fi
+
+      - name: Update 趋势版 with completed sessions
+        working-directory: trading_lab/trend
         run: |
           for attempt in 1 2 3; do
-            if python3 -u -m live.update; then
-              break
-            fi
-            if [[ "$attempt" == 3 ]]; then
-              echo "::error::No complete close available. Keeping the previous Pages release."
-              exit 1
+            if python3 -u -m trend.update --cr18 ../cr18/build/live/data.js | tee "$RUNNER_TEMP/trend.md"; then
+              cat "$RUNNER_TEMP/trend.md" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
             fi
             sleep "$((attempt * 60))"
           done
-          echo "before=$(git hash-object live/records.json)" >> "$GITHUB_OUTPUT"
-          if cmp -s live/records.json build/live/records.json; then
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          fi
-          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
-          import json, pathlib
-          data = json.loads(pathlib.Path("build/live/data.js").read_text()[11:].strip().removesuffix(";"))
-          s, row = data["live"], data["days"][-1]
-          assert s["asof"] == row[0] and abs(sum(row[3:10]) - 1) < 1e-8
-          print("### CR18 ·", row[0], "收盘")
-          print(f"净值 {row[1]:.6f} · 成长 {row[3]+row[4]:.2%} · 红利 {row[5]:.2%} · 防守及控波现金 {sum(row[6:10]):.2%}")
-          print()
-          print(s["next"], "收盘", "有调整" if s["changed"] else "无调仓",
-                "· 红利预算投向", "上证红利" if s["nextState"] else "防守组合")
-          if s["pending"]:
-              print(f' · 月调 {s["pending"]["side"]} {s["pending"]["growth"]:.2%}')
-          PY
+          echo "::error::No complete close available. Keeping the previous Pages release."
+          exit 1
+
+      - name: Collect new closes for the archive job
+        id: records
+        run: |
+          mkdir -p "$RUNNER_TEMP/closes"
+          changed=false
+          collect() {
+            if ! cmp -s "$1" "$2"; then
+              cp "$2" "$RUNNER_TEMP/closes/$3.json"
+              git hash-object "$1" > "$RUNNER_TEMP/closes/$3.before"
+              changed=true
+            fi
+          }
+          collect trend/records.json trend/build/records.json trend
+          collect cr18/live/records.json cr18/build/live/records.json cr18
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
 
       - name: Fetch the UR30 page
         continue-on-error: true
@@ -146,40 +159,36 @@ jobs:
       - name: Stage only the approved static files
         id: stage
         run: |
-          stage="$(mktemp -d "$RUNNER_TEMP/cr18-pages.XXXXXXXX")"
+          stage="$(mktemp -d "$RUNNER_TEMP/pages.XXXXXXXX")"
           python3 - "$stage" "$RUNNER_TEMP/ur30-site" <<'PY'
           from pathlib import Path
           from shutil import copyfile
           import sys
 
-          source = Path("public")
-          target = Path(sys.argv[1])
-          allowed = {
-              "index.html", "mark.svg", "style.css", "data.js", "app.js",
-              "signals.js", "charts.js", "returns.js", "ledger.js",
-          }
-          if source.is_symlink() or not source.is_dir():
-              raise SystemExit("Expected a real public directory")
-          actual = {item.name for item in source.iterdir()}
-          if actual != allowed:
-              raise SystemExit(f"Unexpected or missing public files: {sorted(actual ^ allowed)}")
-          for name in sorted(allowed):
-              item = Path("build/live/data.js") if name == "data.js" else source / name
-              if item.is_symlink() or not item.is_file() or item.stat().st_nlink != 1:
-                  raise SystemExit(f"Expected a regular, unlinked file: {name}")
-              copyfile(item, target / name)
-
-          extra = Path(sys.argv[2])
-          names = {"index.html", "mark.svg", "style.css", "app.js", "data.js"}
-          if extra.is_dir() and {item.name for item in extra.iterdir()} == names:
-              (target / "ur30").mkdir()
-              for name in sorted(names):
-                  item = extra / name
-                  if item.is_symlink() or not item.is_file():
-                      raise SystemExit(f"Expected a regular file: ur30/{name}")
-                  copyfile(item, target / "ur30" / name)
+          target, ur30 = Path(sys.argv[1]), Path(sys.argv[2])
+          common = {"index.html", "mark.svg", "style.css", "data.js", "app.js"}
+          pages = [
+              ("", Path("trend/public"), common | {"charts.js", "views.js"}, Path("trend/build/data.js")),
+              ("cr18", Path("cr18/public"),
+               common | {"signals.js", "charts.js", "returns.js", "ledger.js"},
+               Path("cr18/build/live/data.js")),
+          ]
+          if ur30.is_dir() and {item.name for item in ur30.iterdir()} == common:
+              pages.append(("ur30", ur30, common, ur30 / "data.js"))
           else:
               print("::warning::UR30 page missing from this release.")
+          for folder, source, allowed, data in pages:
+              if source.is_symlink() or not source.is_dir():
+                  raise SystemExit(f"Expected a real directory: {source}")
+              actual = {item.name for item in source.iterdir()}
+              if actual != allowed:
+                  raise SystemExit(f"Unexpected or missing files in {source}: {sorted(actual ^ allowed)}")
+              (target / folder).mkdir(exist_ok=True)
+              for name in sorted(allowed):
+                  item = data if name == "data.js" else source / name
+                  if item.is_symlink() or not item.is_file() or item.stat().st_nlink != 1:
+                      raise SystemExit(f"Expected a regular, unlinked file: {item}")
+                  copyfile(item, target / folder / name)
           PY
           for script in $(find "$stage" -name '*.js'); do
             node --check "$script"
@@ -187,15 +196,15 @@ jobs:
           echo "path=$stage" >> "$GITHUB_OUTPUT"
 
       - name: Save verified market observations for the archive job
-        if: steps.close.outputs.changed == 'true'
+        if: steps.records.outputs.changed == 'true'
         uses: actions/upload-artifact@v7
         with:
-          name: cr18-closes
-          path: trading_lab/cr18/build/live/records.json
+          name: closes
+          path: ${{ runner.temp }}/closes
           if-no-files-found: error
           retention-days: 1
 
-      - name: Upload CR18 site
+      - name: Upload the site
         uses: actions/upload-pages-artifact@v4
         with:
           path: ${{ steps.stage.outputs.path }}
@@ -211,22 +220,28 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: cr18-closes
-          path: observations
+          name: closes
+          path: closes
       # No checkout or execution of repository scripts in the write-enabled job.
       - name: Append verified closes, refusing concurrent edits
         env:
           GH_TOKEN: ${{ github.token }}
-          BEFORE: ${{ needs.build.outputs.before }}
         run: |
           set -euo pipefail
-          python3 - <<'PY' | gh api --silent --method PUT "repos/$GITHUB_REPOSITORY/contents/trading_lab/cr18/live/records.json" --input -
-          import base64, json, os, pathlib, datetime
-          payload = pathlib.Path("observations/records.json").read_bytes()
+          save() {
+            [[ -f "closes/$1.json" ]] || return 0
+            python3 - "$1" "$2" <<'PY' | gh api --silent --method PUT "repos/$GITHUB_REPOSITORY/contents/$3" --input -
+          import base64, datetime, json, pathlib, sys
+          key, title = sys.argv[1:]
+          payload = pathlib.Path(f"closes/{key}.json").read_bytes()
           day = datetime.date.fromisoformat(json.loads(payload)[-1]["day"])
-          print(json.dumps(dict(message=f"CR18 · Archive verified close {day}", branch="master",
-                                sha=os.environ["BEFORE"], content=base64.b64encode(payload).decode())))
+          print(json.dumps(dict(message=f"{title} · Archive verified close {day}", branch="master",
+                                sha=pathlib.Path(f"closes/{key}.before").read_text().strip(),
+                                content=base64.b64encode(payload).decode())))
           PY
+          }
+          save trend "趋势版" trading_lab/trend/records.json
+          save cr18 "CR18" trading_lab/cr18/live/records.json
 
   deploy:
     needs: [build, archive]
@@ -241,6 +256,6 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Deploy CR18 site
+      - name: Deploy the site
         id: deployment
         uses: actions/deploy-pages@v4

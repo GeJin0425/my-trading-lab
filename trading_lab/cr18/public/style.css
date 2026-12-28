@@ -690,6 +690,9 @@ footer,
   font-size: 13px;
   line-height: 1.72;
 }
+.replaced {
+  margin: 0 0 14px;
+}
 .eyebrow {
   color: var(--accent);
   font-size: 12px;

@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>趋势版 · 创业板与红利轮动</title>
+    <meta name="theme-color" content="#0a1018" />
+    <meta
+      name="description"
+      content="趋势版模拟看板：当前仓位、下一次买卖离多远、历史净值和每次调仓。对照 CR18 原版和中证红利。历史模拟，不连接券商。"
+    />
+    <link rel="icon" href="mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="style.css" />
+    <script>
+      try {
+        document.documentElement.dataset.theme = localStorage.getItem('trend-theme') || 'dark'
+      } catch {}
+    </script>
+    <script defer src="data.js"></script>
+    <script defer src="charts.js"></script>
+    <script defer src="views.js"></script>
+    <script defer src="app.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">跳至内容</a>
+    <header class="mast">
+      <div class="wrap mast-in">
+        <a class="brand" href="#overview"><img src="mark.svg" width="31" height="31" alt="" />趋势版</a>
+        <nav id="tabs" aria-label="看板分区">
+          <a href="#overview">总览</a><a href="#signals">信号</a><a href="#ledger">调仓记录</a
+          ><a href="#returns">收益分析</a><a href="#guide">策略说明</a>
+        </nav>
+        <div class="ops">
+          <button class="btn" id="theme">浅色</button>
+          <button class="btn main" id="export">导出数据</button>
+        </div>
+      </div>
+    </header>
+    <main class="wrap" id="main">
+      <div class="heading">
+        <div>
+          <h1 id="title">创业板与红利轮动</h1>
+          <p class="sub">
+            收盘模拟，数据截至 <b id="asof"></b>
+            <span id="stale" class="warn" hidden></span>
+          </p>
+        </div>
+        <div class="cal" id="cal">
+          <label for="date">查看日期</label>
+          <div class="dategroup">
+            <button id="prev" aria-label="上一交易日">‹</button
+            ><input id="date" type="date" /><button id="next" aria-label="下一交易日">›</button>
+          </div>
+          <button id="latest" class="btn">回到最新</button>
+        </div>
+      </div>
+      <noscript>请启用 JavaScript 以加载图表。</noscript>
+      <p id="error" role="alert" hidden></p>
+
+      <div id="view-overview" class="view" hidden>
+        <section class="panel plan" id="plan" aria-live="polite"></section>
+        <div class="tools">
+          <span id="period" class="muted"></span>
+          <div class="seg" id="ranges" role="group" aria-label="时间范围">
+            <button data-r="launch">上线以来</button><button data-r="1y">1 年</button
+            ><button data-r="3y">3 年</button><button data-r="5y">5 年</button
+            ><button data-r="all">全部</button>
+          </div>
+        </div>
+        <section class="panel kpis" id="metrics"></section>
+        <div class="grid wide-left">
+          <section class="panel">
+            <div class="panelhead">
+              <h2>走势</h2>
+              <div class="seg" id="plots" role="group" aria-label="图表内容">
+                <button data-p="nav">净值</button><button data-p="dd">回撤</button
+                ><button data-p="rel">比红利</button><button data-p="weight">仓位</button>
+              </div>
+            </div>
+            <div class="legend" id="legend"></div>
+            <div class="graph tall" id="chart"></div>
+            <input id="scrub" type="range" min="0" step="1" aria-label="拖动查看日期" />
+            <p class="muted small" id="dayRead"></p>
+          </section>
+          <section class="panel">
+            <div class="panelhead">
+              <h2>收盘仓位</h2>
+              <span class="muted small" id="holdDate"></span>
+            </div>
+            <div id="mix"></div>
+          </section>
+        </div>
+        <div class="grid" id="quick"></div>
+        <section class="panel" id="capital">
+          <div class="panelhead">
+            <h2>按你的金额算</h2>
+            <label class="cash"
+              >总金额（元）<input
+                id="cash"
+                type="number"
+                min="1"
+                max="1000000000000"
+                step="any"
+                inputmode="decimal"
+                value="100000"
+            /></label>
+          </div>
+          <div class="scroll"><table id="allocation"></table></div>
+          <p class="muted small">
+            按所选日期的收盘仓位算，ETF 只是示例。金额只在你的浏览器里计算，不保存也不上传。
+          </p>
+        </section>
+      </div>
+      <div id="view-signals" class="view" hidden></div>
+      <div id="view-ledger" class="view" hidden></div>
+      <div id="view-returns" class="view" hidden></div>
+      <div id="view-guide" class="view" hidden></div>
+
+      <footer>
+        <span>历史模拟，不代表未来收益，不连接券商，也不构成投资建议。</span>
+        <span><a href="cr18/">CR18 原版</a>　<a href="ur30/">UR30 美国轮动</a></span>
+      </footer>
+    </main>
+    <div id="toast" role="status" hidden></div>
+  </body>
+</html>
