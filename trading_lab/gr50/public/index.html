@@ -1,81 +1,101 @@
 <!doctype html>
-<html lang="zh-CN" data-theme="dark">
+<html lang="zh-CN">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>GR50 · 全球轮动 50</title>
-<meta name="description" content="GR50 模拟账户看板：人民币账户在 A 股和国内纳指、标普 ETF 之间轮动。当前仓位、触发条件、净值和调仓记录。历史为回测，不连接券商。" />
+<meta name="description" content="GR50 模拟账户看板：年化收益、最大回撤、当前仓位、触发条件和调仓记录。历史为回测，不连接券商。" />
 <link rel="icon" href="mark.svg" type="image/svg+xml" />
 <link rel="stylesheet" href="style.css" />
-<script>try{document.documentElement.dataset.theme=localStorage.getItem('gr50-theme')||'dark'}catch{}</script>
+<script>try{const t=localStorage.getItem('gr50-theme')||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');document.documentElement.dataset.theme=t}catch{document.documentElement.dataset.theme='dark'}</script>
 <script defer src="data.js"></script>
 <script defer src="app.js"></script>
 </head>
 <body>
-<header class="mast"><div class="wrap bar">
-  <a class="brand" href="#top"><img src="mark.svg" width="30" height="30" alt="" />GR50</a>
-  <nav><a href="#today">仓位</a><a href="#next">触发</a><a href="#nav">净值</a><a href="#weights">变化</a><a href="#trades">记录</a><a href="#rules">规则</a><a href="../">CR18</a><a href="../ur30/">UR30</a></nav>
-  <button id="theme" class="btn">切换主题</button>
-</div></header>
+<header class="wrap top">
+  <a class="brand" href="#top"><img src="mark.svg" width="28" height="28" alt="" /><b>GR50</b><span>全球轮动 50</span></a>
+  <nav aria-label="看板"><a href="../">CR18</a><a href="../ur30/">UR30</a><button id="theme" type="button"></button></nav>
+</header>
 <main class="wrap" id="top">
-  <h1>全球轮动 50 <span class="ver">1.0 版</span></h1>
-  <p class="muted">人民币账户，A 股和国内的纳指、标普 ETF 一起轮动。<span id="asof"></span><span id="stale" class="warn" hidden></span></p>
-  <noscript>请启用 JavaScript 以加载图表。</noscript>
+  <noscript>请启用 JavaScript 以加载数据。</noscript>
 
-  <section class="panel lead" id="today">
-    <h2>当前仓位</h2>
-    <p class="muted" id="subline"></p>
-    <p id="change"></p>
-    <div class="split" id="split" role="img"></div>
-    <div class="legend" id="splitLegend"></div>
-    <div class="head money"><h3>按本金算份数</h3><label>本金 <input id="capital" type="text" inputmode="numeric" autocomplete="off" aria-describedby="capitalError" /> 元</label></div>
-    <p class="warn small" id="capitalError" aria-live="polite"></p>
-    <div class="scroll"><table id="holdings"></table></div>
-    <p class="muted small" id="lots"></p>
+  <section class="score" aria-labelledby="scoreTitle">
+    <div class="scoreHead">
+      <h1 id="scoreTitle">成绩</h1>
+      <div class="seg" id="ranges" role="group" aria-label="时间范围"></div>
+    </div>
+    <div class="scoreGrid">
+      <div>
+        <p class="heroLabel" id="heroLabel"></p>
+        <p class="hero" id="hero"></p>
+        <p class="heroNote" id="heroNote"></p>
+        <table class="stats" id="stats"></table>
+        <p class="note" id="period"></p>
+      </div>
+      <div class="charts">
+        <p class="readout" id="readout" aria-live="off"></p>
+        <div class="plot" id="navPlot"></div>
+        <p class="chartName">回撤，离区间内最高点跌了多少</p>
+        <div class="plot" id="ddPlot"></div>
+      </div>
+    </div>
+    <p class="note" id="account"></p>
   </section>
 
-  <section class="panel" id="why">
-    <h2>为什么是这个仓位</h2>
-    <div class="cards three" id="factors"></div>
-    <p id="chain" class="chain"></p>
-    <ul class="plain" id="because"></ul>
+  <section class="two" id="today">
+    <div>
+      <h2>当前仓位</h2>
+      <p class="note" id="change"></p>
+      <div class="split" id="split" role="img"></div>
+      <table id="holdings"></table>
+      <p class="warn" id="capitalError" aria-live="polite"></p>
+      <p class="capital"><label for="capital">本金</label><input id="capital" type="text" inputmode="numeric" autocomplete="off" aria-describedby="capitalError lots" /><span>元</span></p>
+      <p class="note" id="lots"></p>
+    </div>
+    <div>
+      <h2>为什么是这个仓位</h2>
+      <table class="factors" id="factors"></table>
+      <ul class="plain" id="because"></ul>
+    </div>
   </section>
 
-  <section class="panel" id="next">
+  <section id="next">
     <h2>接下来什么会触发调仓</h2>
-    <div class="scroll"><table id="triggers"></table></div>
+    <dl id="triggers"></dl>
   </section>
 
-  <section class="panel" id="nav">
-    <div class="head"><h2>净值</h2><div class="seg" id="ranges" role="group" aria-label="时间范围"></div></div>
-    <p class="muted">每个 A 股交易日一个点。区间起点为 1，对数坐标。<span id="period"></span></p>
-    <div class="legend" id="lineLegend"></div>
-    <div class="plot" id="navPlot"></div>
-    <h3>回撤</h3>
-    <p class="muted">离历史前高的跌幅。</p>
-    <div class="plot" id="ddPlot"></div>
+  <section class="two" id="returns">
+    <div>
+      <h2>每年收益</h2>
+      <p class="note" id="wins"></p>
+      <table class="heat" id="yearTable"></table>
+    </div>
+    <div>
+      <h2>GR50 每月收益</h2>
+      <p class="note">单位是百分比，四舍五入到整数。红涨绿跌，颜色越深幅度越大。</p>
+      <table class="heat months" id="monthTable"></table>
+    </div>
   </section>
 
-  <section class="panel" id="weights">
+  <section id="weights">
     <h2>仓位怎么变</h2>
-    <p class="muted">每天收盘时各资产占账户的比例，时间范围和净值图一致。</p>
-    <div class="legend" id="weightLegend"></div>
+    <p class="note" id="weightNote"></p>
+    <p class="readout" id="weightRead"></p>
     <div class="plot" id="weightPlot"></div>
     <h3>UR30 倍数</h3>
-    <p class="muted">决定美股拿多少。低于 1，纳指和标普一起减；1 到 2 之间，标普逐步换成纳指。</p>
+    <p class="note">决定美股拿多少。低于 1，纳指和标普一起减；1 到 2 之间，标普逐步换成纳指。图上每天的倍数，是那天交易时用的，来自前一晚的美股收盘。</p>
+    <p class="readout" id="leverRead"></p>
     <div class="plot" id="leverPlot"></div>
   </section>
 
-  <section class="panel" id="years"><h2>每年收益</h2><p class="muted">中证红利和沪深300 都是全收益，标普500 是全收益折成人民币。2014 年从 1 月 15 日起算，年化和最大回撤是整段回测的。</p><div class="scroll"><table id="yearTable"></table></div></section>
-
-  <section class="panel" id="trades">
+  <section id="trades">
     <h2>调仓记录</h2>
-    <p class="muted">数字是调仓后占账户的百分比。2026-12-28 及以前是回测。</p>
-    <div class="scroll"><table id="tradeTable"></table></div>
-    <button class="btn" id="more"></button>
+    <p class="note" id="tradeNote"></p>
+    <ol class="log" id="log"></ol>
+    <button class="more" id="more" type="button"></button>
   </section>
 
-  <section class="panel" id="rules">
+  <section id="rules">
     <h2>规则</h2>
     <ol>
       <li><b>美股拿多少，看 UR30 倍数。</b>倍数 = 36% ÷ QQQ 的 20 日年化波动，最高 2。美国利差（2 年期国债收益率 − 联邦基金利率）到 1 个百分点时打 7 折，0 以下不打折，中间按直线。QQQ 连续 3 天收在 200 日线下方再减半，连续 3 天收回后恢复。</li>
@@ -83,7 +103,7 @@
       <li><b>其余都给 CR18。</b>美股减下来的钱也转进 CR18，内部规则和 <a href="../">CR18</a> 相同，只多一条：成长仓乘一个利差倍数，利差 0 以下乘 1.5，到 1 个百分点降为 0，中间按直线。</li>
       <li><b>什么时候动。</b>美股收盘后算信号，下一个 A 股交易日收盘前成交。纳指、标普、CR18 任何一项偏离目标超过 8 个百分点才调。CR18 内部按自己的节奏调。</li>
     </ol>
-    <h3>看图前要知道</h3>
+    <h3>看数字前要知道</h3>
     <ul>
       <li>2026-12-28 以前是回测，规则是看着这段历史定下来的，实际效果应打折。之后是从现金起步的模拟账户，净值接在回测后面画。</li>
       <li>仓位规则不看 ETF 溢价。2026-12-28 收盘，159632 溢价约 15%，513650 约 8.3%；回测期末用的 513100 约 18%，513500 约 9.5%。按基金净值算，年化约低 0.2 个百分点。以后溢价回落，会直接拖累收益。</li>
@@ -94,6 +114,5 @@
     </ul>
   </section>
 </main>
-<div id="tip" role="status" hidden></div>
 </body>
 </html>
