@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>UR30 · 美国轮动 30</title>
-<meta name="description" content="UR30 模拟账户看板：净值、回撤、仓位和 QQQ 与伯克希尔的差距。历史为回测，不连接券商。" />
+<meta name="description" content="UR30 1.1 模拟账户看板：净值、回撤、仓位、利率和 QQQ 与伯克希尔的差距。历史为回测，不连接券商。" />
 <link rel="icon" href="mark.svg" type="image/svg+xml" />
 <link rel="stylesheet" href="style.css" />
 <script>try{document.documentElement.dataset.theme=localStorage.getItem('ur30-theme')||'dark'}catch{}</script>
@@ -14,12 +14,12 @@
 <body>
 <header class="mast"><div class="wrap bar">
   <a class="brand" href="#top"><img src="mark.svg" width="30" height="30" alt="" />UR30</a>
-  <nav><a href="#nav">净值</a><a href="#weights">仓位</a><a href="#gap">差距</a><a href="#rules">规则</a><a href="../">CR18</a></nav>
+  <nav><a href="#nav">净值</a><a href="#weights">仓位</a><a href="#rates">利率</a><a href="#gap">差距</a><a href="#rules">规则</a><a href="../">CR18</a></nav>
   <button id="theme" class="btn">切换主题</button>
 </div></header>
 <main class="wrap" id="top">
-  <h1>美国轮动 30</h1>
-  <p class="muted">QQQ 控波加伯克希尔轮动。数据截至 <b id="asof"></b> 收盘。<span id="stale" class="warn" hidden></span></p>
+  <h1>美国轮动 30 <span class="ver">1.1 版</span></h1>
+  <p class="muted">QQQ 控波加伯克希尔轮动，按利率松紧调整力度。数据截至 <b id="asof"></b> 收盘。<span id="stale" class="warn" hidden></span></p>
   <noscript>请启用 JavaScript 以加载图表。</noscript>
   <section class="cards" id="cards"></section>
   <section class="panel">
@@ -42,6 +42,11 @@
     <div class="legend" id="weightLegend"></div>
     <div class="plot" id="weightPlot"></div>
   </section>
+  <section class="panel" id="rates">
+    <h2>利率松紧</h2>
+    <p class="muted">2 年期国债利率减联邦基金利率，单位是百分点。高出越多，说明市场越预期加息。虚线 0.5 以上算偏紧。</p>
+    <div class="plot" id="ratePlot"></div>
+  </section>
   <section class="panel" id="gap">
     <h2>QQQ 与伯克希尔的差距</h2>
     <p class="muted">QQQ ÷ 伯克希尔，比过去 5 年中位数高或低多少。高于 0 表示 QQQ 相对偏贵。</p>
@@ -50,15 +55,17 @@
   <section class="panel" id="rules">
     <h2>规则</h2>
     <ol>
-      <li><b>核心 80%：</b>目标倍数为 30% ÷ QQQ 的 20 日年化波动率，最高 2 倍。连续 3 天低于 200 日线减半，连续 3 天收回后恢复。</li>
-      <li><b>伯克希尔 0%–40%：</b>从核心里挪。QQQ ÷ 伯克希尔在过去 3、4、5、6、7 年里的分位各打一分，50% 及以下为 0，100% 为 1，取平均后乘 40%。每月首个交易日检查。</li>
+      <li><b>利率松紧：</b>2 年期利率比联邦基金利率高出 0.5 个百分点以上，或联邦基金利率一年内上升超过 0.25 个百分点，算偏紧。</li>
+      <li><b>核心 80%：</b>倍数为 36% ÷ QQQ 的 20 日年化波动率，最高 2 倍。再按利差打折：利差 0 及以下不打折，到 1 个百分点时打 7 折。连续 3 天低于 200 日线再减半，连续 3 天收回后恢复。</li>
+      <li><b>伯克希尔 0%–40%：</b>从核心里挪。QQQ ÷ 伯克希尔在过去 3、4、5、6、7 年里的分位各打一分，50% 及以下为 0，100% 为 1，取平均后乘 40%。偏紧时再乘 1.5，上限 40%；不紧时减半。每月首个交易日检查。</li>
       <li><b>GDE、DBMF 各 10%：</b>固定不动。</li>
       <li><b>执行：</b>收盘出信号，下一交易日收盘成交。核心倍数偏离目标 20% 以上才调。</li>
     </ol>
     <h3>看图前要知道</h3>
     <ul>
       <li>2026-12-24 以前是回测，规则经过反复比较后选定，实际效果应打折。之后是从现金重新起步的模拟账户。</li>
-      <li>含分红，单边成本 0.05%，未计税。QLD、GDE、DBMF 上市前用替代数据，DBMF 的替代最粗糙。</li>
+      <li>2026-12-28 从 1.0 换成 1.1，加入了利率。1.0 不看利率，按原规则从同一天起继续计算，只作对照。</li>
+      <li>含分红，单边成本 0.05%，未计税。利率来自美国财政部和纽约联储。QLD、GDE、DBMF 上市前用替代数据，DBMF 的替代最粗糙。</li>
       <li>不连接券商，不自动下单，不构成投资建议。</li>
     </ul>
   </section>

@@ -1,5 +1,4 @@
 import unittest
-from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
@@ -15,56 +14,80 @@ def fake(n=2300, seed=1):
     px = pd.DataFrame({k: 100 * np.exp(np.cumsum(rng.normal(.0003, v, n))) for k, v in vol.items()}, index=idx)
     px["QQQM"], px["GLDM"], px["VGIT"], px["SGOV"] = px["QQQ"], px["GLD"], px["IEF"], px["BIL"]
     px["QLD"] = 100 * (1 + 2 * px["QQQ"].pct_change().fillna(0)).cumprod()
-    return px
+    ff = pd.Series(3 + np.cumsum(rng.normal(0, .02, n)), idx)
+    return px, m.align_rates(idx, ff + np.cumsum(rng.normal(0, .03, n)), ff)
+
+
+def row(lever, brk, gold=True, bond=False):
+    return {"lever_1.1": lever, "brk_1.1": brk, "gold_ok": gold, "bond_ok": bond}
 
 
 class Rules(unittest.TestCase):
     def test_target_weights(self):
         for lever in (.3, 1, 1.7, 2):
-            for score in (0, .4, 1):
-                w = m.target(SimpleNamespace(lever=lever, score=score, gold_ok=True, bond_ok=False))
+            for brk in (0, .16, .4):
+                w = m.target(row(lever, brk))
                 self.assertAlmostEqual(sum(w.values()), 1)
                 self.assertGreaterEqual(min(w.values()), -1e-12)
                 self.assertAlmostEqual(w["GDE"], .10)
                 self.assertAlmostEqual(w["DBMF"], .10)
-                self.assertAlmostEqual(w["BRK-B"], .4 * score)
-                self.assertAlmostEqual(w["QQQM"] + 2 * w["QLD"], (.8 - .4 * score) * lever)
+                self.assertAlmostEqual(w["BRK-B"], brk)
+                self.assertAlmostEqual(w["QQQM"] + 2 * w["QLD"], (.8 - brk) * lever)
+
+    def test_rate_rules(self):
+        px, _ = fake()
+        for y2, ff0, ff1, tight, cut in ((3.5, 3, 3, False, .85), (3.51, 3, 3, True, .847), (3.2, 3, 3.2, False, 1),
+                                         (3, 3, 3.25, False, 1), (3, 3, 3.26, True, 1), (5, 3, 3, True, .7)):
+            ff = pd.Series(np.where(np.arange(len(px)) < len(px) - 100, ff0, ff1), px.index, dtype=float)
+            s = m.signals(px, m.align_rates(px.index, pd.Series(float(y2), px.index), ff)).iloc[-1]
+            self.assertEqual(bool(s["tight"]), tight)
+            self.assertAlmostEqual(s["cut_1.1"], cut)
+            gear = .5 if s["bear"] else 1
+            self.assertAlmostEqual(s["lever_1.1"], min(.36 / s["vol"], 2) * cut * gear)
+            self.assertAlmostEqual(s["lever_1.0"], min(.30 / s["vol"], 2) * gear)
+            self.assertAlmostEqual(s["brk_1.1"], min(.4, .4 * s["score"] * (1.5 if tight else .5)))
+            self.assertAlmostEqual(s["brk_1.0"], .4 * s["score"])
+
+    def test_fed_funds_used_one_day_late(self):
+        idx = pd.bdate_range("2026-01-05", periods=4)
+        r = m.align_rates(idx, pd.Series([1., 2.], idx[[0, 2]]), pd.Series([1., 2., 3., 4.], idx))
+        self.assertEqual(r["y2"].tolist(), [1, 1, 2, 2])
+        self.assertEqual(r["ff"].tolist()[1:], [1, 2, 3])
 
     def test_bear_needs_three_days(self):
         px = pd.Series([100.0] * 200 + [90, 90, 90, 120, 120, 120])
         self.assertEqual(list(m.confirmed_bear(px)[-6:]), [False, False, True, True, True, False])
 
     def test_no_look_ahead(self):
-        px = fake()
-        pd.testing.assert_frame_equal(m.signals(px).iloc[:-50], m.signals(px.iloc[:-50]))
+        px, rates = fake()
+        pd.testing.assert_frame_equal(m.signals(px, rates).iloc[:-50], m.signals(px.iloc[:-50], rates.iloc[:-50]))
 
     def test_account_is_consistent(self):
-        px = fake()
-        book, trades = m.simulate(px, px.index[1900])
-        self.assertTrue(np.allclose(book[m.HOLD].sum(axis=1), 1))
-        self.assertEqual(trades[0]["date"], book.index[1])
-        self.assertTrue(any(t["reason"] == "月初检查" for t in trades))
-
-    def test_zero_berkshire_never_holds_it(self):
-        px = fake()
-        book, _ = m.simulate(px, px.index[1900], brk_max=0.0)
-        self.assertEqual(book["BRK-B"].abs().max(), 0)
+        px, rates = fake()
+        for version in m.VERSIONS:
+            book, trades = m.simulate(px, m.signals(px, rates), px.index[1900], version)
+            self.assertTrue(np.allclose(book[m.HOLD].sum(axis=1), 1))
+            self.assertEqual(trades[0]["date"], book.index[1])
+            self.assertTrue(any(t["reason"] == "月初检查" for t in trades))
 
     def test_bad_data_stops(self):
-        px = fake()
+        px, rates = fake()
+        sig = m.signals(px, rates)
         px.iloc[2000, px.columns.get_loc("GDE")] = np.nan
         with self.assertRaises(ValueError):
-            m.simulate(px, px.index[1900])
+            m.simulate(px, sig, px.index[1900])
+        px, rates = fake(1000)
         with self.assertRaises(ValueError):
-            m.simulate(fake(1000), fake(1000).index[900])
+            m.simulate(px, m.signals(px, rates), px.index[900])
 
     def test_frozen_backtest(self):
         rows = history()
         self.assertEqual((rows[0][0], rows[-1][0]), ("2000-09-01", "2026-12-24"))
         self.assertEqual([r[0] for r in rows], sorted({r[0] for r in rows}))
-        self.assertAlmostEqual(rows[-1][1], 50.94, 1)
-        self.assertAlmostEqual(rows[-1][2], 38.01, 1)
+        self.assertAlmostEqual(rows[-1][1], 76.55, 1)
+        self.assertAlmostEqual(rows[-1][2], 50.94, 1)
         for r in rows:
+            self.assertEqual(len(r), 15)
             self.assertAlmostEqual(sum(r[7:13]), 1, 2)
 
 

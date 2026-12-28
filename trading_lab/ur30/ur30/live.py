@@ -1,19 +1,23 @@
-"""下载收盘价，从固定起点重算模拟账户，写出网页用的数据。
+"""下载收盘价和利率，从固定起点重算模拟账户，写出网页用的数据。
+
+利率用美国财政部的 2 年期收益率和纽约联储的有效联邦基金利率。
 
 python -m ur30.live                 打印当前状态
 python -m ur30.live --site 目录     另外写出 目录/data.js
 """
 import argparse
 import csv
+import io
 import json
 import math
+import urllib.request
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pandas as pd
 
-from .strategy import BRK_MAX, HOLD, SIGNAL, signals, simulate, target
+from .strategy import HOLD, SIGNAL, align_rates, signals, simulate, target
 
 ROOT = Path(__file__).resolve().parents[1]
 START = "2026-12-24"
@@ -36,27 +40,55 @@ def load():
     return px.dropna(subset=SIGNAL)
 
 
+def fetch_csv(url):
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        return pd.read_csv(io.StringIO(r.read().decode("utf-8-sig")))
+
+
+def load_rates(index):
+    first, last = pd.Timestamp(START).year - 2, index[-1]
+    tables = [fetch_csv(
+        "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/"
+        f"{y}/all?type=daily_treasury_yield_curve&field_tdr_date_value={y}&_format=csv")
+        for y in range(first, last.year + 1)]
+    t = pd.concat([x for x in tables if "2 Yr" in x])
+    y2 = pd.Series(pd.to_numeric(t["2 Yr"], errors="coerce").values, pd.to_datetime(t["Date"])).sort_index()
+    e = fetch_csv("https://markets.newyorkfed.org/api/rates/unsecured/effr/search.csv"
+                  f"?startDate={first}-01-01&endDate={last.date()}")
+    day = pd.to_datetime(e["Effective Date"], format="%m/%d/%Y", errors="coerce")
+    ff = pd.Series(pd.to_numeric(e["Rate (%)"], errors="coerce").values, day)[day.notna().values].sort_index()
+    for name, x in (("2 年期", y2), ("联邦基金", ff)):
+        x = x.dropna()
+        if x.empty or (last - x.index[-1]).days > 7 or not x.between(-1, 25).all():
+            raise SystemExit(f"{name}利率缺失、过旧或异常")
+    return align_rates(index, y2, ff)
+
+
 def grouped(w):
     return [round(sum(float(w[s]) for s in names), 4) for names in GROUPS.values()]
 
 
-def snapshot(px):
-    sig = signals(px)
-    ur, trades = simulate(px, START, sig=sig)
-    vt, _ = simulate(px, START, brk_max=0.0, sig=sig)
+def snapshot(px, rates):
+    sig = signals(px, rates)
+    ur, trades = simulate(px, sig, START)
+    old, _ = simulate(px, sig, START, version="1.0")
     qqq = px["QQQ"].loc[START:]
     last = sig.iloc[-1]
     clean = lambda w: {s: round(float(v), 4) for s, v in w.items() if v > 5e-4}
+    num = lambda k: round(float(last[k]), 4)
     return {
         "asof": str(px.index[-1].date()), "start": START,
-        "signal": {"lever": round(float(last.lever), 3), "vol": round(float(last.vol), 4), "bear": bool(last.bear),
-                   "score": round(float(last.score), 4), "pct5y": round(float(last.pct5y), 4),
-                   "gap": round(float(last.gap), 4)},
-        "holding": clean(ur.iloc[-1].drop("nav")), "target": clean(target(last, BRK_MAX)),
+        "signal": {"lever": num("lever_1.1"), "cut": num("cut_1.1"), "vol": num("vol"), "bear": bool(last["bear"]),
+                   "score": num("score"), "brk": num("brk_1.1"), "pct5y": num("pct5y"), "gap": num("gap"),
+                   "y2": num("y2"), "ff": num("ff"), "spread": num("spread"), "hike": num("hike"),
+                   "tight": bool(last["tight"])},
+        "holding": clean(ur.iloc[-1].drop("nav")), "target": clean(target(last)),
         "trades": [{"date": str(t["date"].date()), "reason": t["reason"],
                     "moves": {s: round(float(v), 4) for s, v in t["moves"].items()}} for t in trades],
-        "days": [[str(d.date()), round(float(ur.nav[d]), 6), round(float(vt.nav[d]), 6),
-                  round(float(qqq[d] / qqq.iloc[0]), 6), *grouped(ur.loc[d]), round(float(sig.gap[d]), 4)] for d in ur.index],
+        "days": [[str(d.date()), round(float(ur.nav[d]), 6), round(float(old.nav[d]), 6),
+                  round(float(qqq[d] / qqq.iloc[0]), 6), *grouped(ur.loc[d]),
+                  round(float(sig.gap[d]), 4), round(float(sig.spread[d]), 4)] for d in ur.index],
     }
 
 
@@ -72,7 +104,7 @@ def write_site(live, folder):
             raise SystemExit("数据里有无效数字")
         for y in x.values() if isinstance(x, dict) else x if isinstance(x, list) else ():
             check(y)
-    data = {"groups": list(GROUPS), "history": history(), "live": live}
+    data = {"version": "1.1", "groups": list(GROUPS), "history": history(), "live": live}
     check(data)
     text = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     Path(folder, "data.js").write_text(f"window.UR30={text};\n", encoding="utf-8")
@@ -82,13 +114,15 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--site", metavar="目录")
     a = ap.parse_args()
-    live = snapshot(load())
+    px = load()
+    live = snapshot(px, load_rates(px.index))
     if a.site:
         write_site(live, a.site)
-    _, ur, vt, qqq = live["days"][-1][:4]
+    _, ur, old, qqq = live["days"][-1][:4]
     s = live["signal"]
-    print(f"UR30 {live['asof']}：累计 {ur - 1:+.2%}，VT30 {vt - 1:+.2%}，QQQ {qqq - 1:+.2%}")
+    print(f"UR30 1.1 {live['asof']}：累计 {ur - 1:+.2%}，1.0 版 {old - 1:+.2%}，QQQ {qqq - 1:+.2%}")
     print(f"核心目标 {s['lever']:.2f} 倍，熊市档 {'是' if s['bear'] else '否'}，伯克希尔评分 {s['score']:.2f}")
+    print(f"2 年期 {s['y2']:.2f}%，联邦基金 {s['ff']:.2f}%，利差 {s['spread']:+.2f}，{'偏紧' if s['tight'] else '不紧'}")
     print("持仓", live["holding"])
     print("目标", live["target"])
 

@@ -9,6 +9,7 @@ const el = (tag, text, attrs = {}) => {
 }
 const pct = (v, n = 1) => (v < 0 ? '−' : '') + Math.abs(v * 100).toFixed(n) + '%'
 const signed = (v, n = 1) => (v > 0 ? '+' : '') + pct(v, n)
+const pts = v => (v < 0 ? '−' : '+') + Math.abs(v).toFixed(2)
 const NAMES = { QQQM: 'QQQM', QLD: 'QLD（2倍）', 'BRK-B': '伯克希尔', 现金类: '现金类', GDE: 'GDE', DBMF: 'DBMF', SGOV: 'SGOV', GLDM: 'GLDM', VGIT: 'VGIT' }
 const COLORS = { QLD: 'qld', QQQM: 'qld', 'BRK-B': 'brk', 现金类: 'cash', GDE: 'gde', DBMF: 'dbmf' }
 
@@ -16,13 +17,13 @@ const COLORS = { QLD: 'qld', QQQM: 'qld', 'BRK-B': 'brk', 现金类: 'cash', GDE
 const end = history[history.length - 1]
 const peak = [1, 2, 3].map(k => end[k] / (1 + end[k + 3]))
 history.forEach(r => [1, 2, 3].forEach((k, i) => (peak[i] = Math.max(peak[i], r[k]))))
-const rows = history.map(r => ({ d: r[0], nav: r.slice(1, 4), dd: r.slice(4, 7), w: r.slice(7, 13), gap: r[13] }))
+const rows = history.map(r => ({ d: r[0], nav: r.slice(1, 4), dd: r.slice(4, 7), w: r.slice(7, 13), gap: r[13], spread: r[14] }))
 live.days.slice(1).forEach(r => {
   const nav = [1, 2, 3].map(k => end[k] * r[k])
   const dd = nav.map((v, k) => v / (peak[k] = Math.max(peak[k], v)) - 1)
-  rows.push({ d: r[0], nav, dd, w: r.slice(4, 10), gap: r[10] })
+  rows.push({ d: r[0], nav, dd, w: r.slice(4, 10), gap: r[10], spread: r[11] })
 })
-const LINES = [['UR30', 'ur', 3], ['VT30', 'vt', 1.6], ['QQQ', 'qqq', 1.6]]
+const LINES = [['UR30', 'ur', 3], ['1.0 版', 'vt', 1.6], ['QQQ', 'qqq', 1.6]]
 
 $('asof').textContent = live.asof
 const age = (Date.now() - Date.parse(live.asof + 'T21:00:00Z')) / 864e5
@@ -31,9 +32,10 @@ if (age > 5) { $('stale').hidden = false; $('stale').textContent = ` 已有 ${Ma
 const last = live.days[live.days.length - 1]
 const s = live.signal
 ;[
-  ['模拟账户累计', signed(last[1] - 1, 2), `VT30 ${signed(last[2] - 1, 2)}，QQQ ${signed(last[3] - 1, 2)}`],
-  ['核心目标倍数', s.lever.toFixed(2) + ' 倍', `20 日波动 ${pct(s.vol)}，${s.bear ? '熊市档，已减半' : '趋势正常'}`],
-  ['伯克希尔目标', pct(live.target['BRK-B'] || 0), `五窗口评分 ${s.score.toFixed(2)}，下次月初检查`],
+  ['模拟账户累计', signed(last[1] - 1, 2), `1.0 版 ${signed(last[2] - 1, 2)}，QQQ ${signed(last[3] - 1, 2)}`],
+  ['核心目标倍数', s.lever.toFixed(2) + ' 倍', `波动 ${pct(s.vol)}，利差打 ${(s.cut * 10).toFixed(1)} 折，${s.bear ? '低于 200 日线减半' : '趋势正常'}`],
+  ['利率松紧', s.tight ? '偏紧' : '不紧', `2 年期 ${s.y2.toFixed(2)}% − 联邦基金 ${s.ff.toFixed(2)}% = ${pts(s.spread)}`],
+  ['伯克希尔目标', pct(s.brk), `评分 ${s.score.toFixed(2)}，${s.tight ? '偏紧乘 1.5' : '不紧减半'}`],
   ['QQQ 相对伯克希尔', signed(s.gap), `比 5 年中位数，分位 ${pct(s.pct5y, 0)}`]
 ].forEach(([label, value, note]) => {
   const c = el('div', null, { class: 'card' })
@@ -131,7 +133,7 @@ function drawNav() {
   const y = v => 12 + (1 - Math.log(v / lo) / Math.log(hi / lo)) * (H - 40)
   let ticks = [0.25, 0.5, 1, 2, 4, 8, 16, 32, 64, 128].filter(v => v > lo && v < hi)
   if (ticks.length < 4) ticks = [0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.4, 1.6, 1.8, 2, 2.5, 3].filter(v => v > lo && v < hi)
-  const c = frame($('navPlot'), H, `净值：UR30 ${val(view[view.length - 1])[0].toFixed(2)}，VT30 ${val(view[view.length - 1])[1].toFixed(2)}，QQQ ${val(view[view.length - 1])[2].toFixed(2)}`, ticks, y, v => v)
+  const c = frame($('navPlot'), H, `净值：UR30 ${val(view[view.length - 1])[0].toFixed(2)}，1.0 版 ${val(view[view.length - 1])[1].toFixed(2)}，QQQ ${val(view[view.length - 1])[2].toFixed(2)}`, ticks, y, v => v)
   ;[2, 1, 0].forEach(k => c.add('path', { d: path(view.map(r => [c.x(r.d), y(val(r)[k])])), fill: 'none', stroke: `var(--${LINES[k][1]})`, 'stroke-width': LINES[k][2], 'stroke-linejoin': 'round' }))
   if (view[view.length - 1].d > live.start) {
     c.add('line', { x1: c.x(live.start), x2: c.x(live.start), y1: 8, y2: H - 24, stroke: 'var(--warn)', 'stroke-dasharray': '5 4' })
@@ -175,6 +177,18 @@ function drawGap() {
   })
   hover(c.svg, c.x, H, r => signed(r.gap))
 }
+function drawRates() {
+  const H = 260, all = view.map(r => r.spread)
+  const lo = Math.min(-0.5, ...all) * 1.08, hi = Math.max(1, ...all) * 1.08
+  const y = v => 12 + (1 - (v - lo) / (hi - lo)) * (H - 40), end = s.spread
+  const c = frame($('ratePlot'), H, `2 年期减联邦基金利率，最新 ${pts(end)} 个百分点`, [-2, -1, 0, 1, 2].filter(v => v > lo && v < hi), y, v => (v ? pts(v).slice(0, 2) : '0'))
+  ;[[1, 'brk'], [-1, 'qqq']].forEach(([sign, color]) => {
+    const pts2 = view.map(r => [c.x(r.d), y(sign * r.spread > 0 ? r.spread : 0)])
+    c.add('path', { d: path([[c.x(view[0].d), y(0)], ...pts2, [c.x(view[view.length - 1].d), y(0)]]) + 'Z', fill: `var(--${color})` })
+  })
+  c.add('line', { x1: L, x2: W - R, y1: y(0.5), y2: y(0.5), stroke: 'var(--text)', 'stroke-dasharray': '6 4' })
+  hover(c.svg, c.x, H, r => pts(r.spread))
+}
 const RANGES = [['全部', 99], ['10 年', 10], ['5 年', 5], ['1 年', 1]]
 let range = 99
 function setRange(n) {
@@ -183,7 +197,7 @@ function setRange(n) {
   const cut = new Date(time(rows[rows.length - 1].d)); cut.setUTCFullYear(cut.getUTCFullYear() - n)
   view = rows.filter(r => time(r.d) >= cut)
   $('ranges').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.n === n)))
-  drawNav(); drawDd(); drawWeights(); drawGap()
+  drawNav(); drawDd(); drawWeights(); drawRates(); drawGap()
 }
 RANGES.forEach(([name, n]) => { const b = el('button', name, { type: 'button', 'data-n': n }); b.onclick = () => setRange(n); $('ranges').append(b) })
 setRange(range)

@@ -10,6 +10,7 @@ body{margin:0;background:var(--bg);color:var(--text);font:14px/1.6 -apple-system
 nav{display:flex;gap:16px;flex:1;flex-wrap:wrap}
 a{color:var(--accent);text-decoration:none}nav a{color:var(--muted)}a:hover{color:var(--accent)}
 h1{font-size:28px;margin:26px 0 4px}h2{font-size:18px;margin:0 0 4px}h3{font-size:15px;margin:18px 0 4px}p{margin:0 0 10px}
+.ver{font-size:14px;font-weight:600;color:var(--accent);border:1px solid var(--accent);border-radius:7px;padding:2px 8px;vertical-align:5px}
 .muted{color:var(--muted)}.warn{color:var(--warn)}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin:16px 0}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:12px;margin:18px 0}
