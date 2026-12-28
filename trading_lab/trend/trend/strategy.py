@@ -179,13 +179,16 @@ def early_reason(m, i, surge):
     return "急涨，提前定仓" if surge[i]["on"] and not surge[i - 1]["on"] else None
 
 
-def month_plan(m, i, surge=False):
-    """当天收盘算出的成长和红利预算，红利预算还没有分成两半。急涨有效时按站满算。"""
+def month_plan(m, i, surge=False, scale=1.0):
+    """当天收盘算出的成长和红利预算，红利预算还没有分成两半。急涨有效时按站满算。
+
+    scale 是成长预算再乘的倍数，CR18 固定为 1，只有 GR50 会用别的数。
+    """
     a, b = changes(m.growth, i, VOL_DAYS), changes(m.dividend, i, VOL_DAYS)
     va, vb = math.sqrt(covariance(a, a)), math.sqrt(covariance(b, b))
     base = vb / (va + vb)
     above = lines_above(m, i)
-    g = base * (1 if surge else sum(above) / len(GATES))
+    g = min(1.0, base * (1 if surge else sum(above) / len(GATES)) * scale)
     h = 1 - g
     a, b = a[-CAP_DAYS:], b[-CAP_DAYS:]
     variance = g * g * covariance(a, a) + h * h * covariance(b, b) + 2 * g * h * covariance(a, b)
@@ -205,8 +208,11 @@ def allocate(day, growth, dividend):
     return [growth * (1 - star), growth * star, dividend, bond, rest - bond]
 
 
-def replay(m, last_is_month_end, start=START, fee=FEE):
-    """从头逐日记账。先按收盘估值，再执行上一交易日的指令，最后看当天的新信号。"""
+def replay(m, last_is_month_end, start=START, fee=FEE, growth_scale=None):
+    """从头逐日记账。先按收盘估值，再执行上一交易日的指令，最后看当天的新信号。
+
+    growth_scale 给日期返回成长倍数，不传就是 CR18 原规则。
+    """
     signal = dividend_signal(m.red)
     surge = surge_signal(m.growth)
     first = next(i for i, d in enumerate(m.dates) if d >= start)
@@ -242,7 +248,7 @@ def replay(m, last_is_month_end, start=START, fee=FEE):
         why = []
         ahead = early_reason(m, i, surge) if not month_end else None
         if month_end or ahead:
-            budget = month_plan(m, i, surge[i]["on"])
+            budget = month_plan(m, i, surge[i]["on"], growth_scale(day) if growth_scale else 1.0)
             budget["why"] = ahead or "月底定仓"
             plans.append(budget)
             why.append(budget["why"])

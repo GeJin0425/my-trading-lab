@@ -7,6 +7,7 @@ name: Publish Trading Lab
       - "trading_lab/trend/**"
       - "trading_lab/cr18/**"
       - "trading_lab/ur30/**"
+      - "trading_lab/gr50/**"
       - ".github/workflows/cr18-pages.yml"
   # UTC Monday–Friday. Beijing 18:17, then 00:30 and 07:35 the next morning.
   schedule:
@@ -73,9 +74,69 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # GR50 replays the CR18 rules on verified closes and adds the two US ETFs. It also runs apart.
+  gr50:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+        working-directory: trading_lab/gr50
+    steps:
+      - name: Check out GR50 and the two projects it reads
+        uses: actions/checkout@v6
+        with:
+          ref: master
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /trading_lab/gr50/
+            /trading_lab/trend/
+            /trading_lab/cr18/
+            /trading_lab/ur30/
+
+      - name: Install and test
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q -r requirements.txt
+          "$RUNNER_TEMP/venv/bin/python" -m unittest discover -s tests -q
+
+      - name: Fetch the China closes, or use the archived ones
+        working-directory: trading_lab/trend
+        run: |
+          python3 -u -m trend.update || { sleep 60; python3 -u -m trend.update; } \
+            || { rm -rf build; echo "::warning::GR50 uses the archived China closes."; }
+
+      - name: Replay GR50, or keep the published data
+        run: |
+          mkdir -p "$RUNNER_TEMP/site"
+          cp public/{index.html,mark.svg,style.css,app.js,data.js} "$RUNNER_TEMP/site/"
+          for attempt in 1 2 3; do
+            if "$RUNNER_TEMP/venv/bin/python" -m gr50.live --site "$RUNNER_TEMP/site" | tee -a "$GITHUB_STEP_SUMMARY"; then
+              exit 0
+            fi
+            sleep "$((attempt * 45))"
+          done
+          echo "::warning::GR50 quotes or rates unavailable. Keeping the previous data."
+          old="$RUNNER_TEMP/previous.js"
+          if curl -fsS --max-time 30 -o "$old" https://gejin0425.github.io/my-trading-lab/gr50/data.js \
+            && [[ "$(head -c 28 "$old")" == 'window.GR50={"version":"1.0"' ]] && node --check "$old"; then
+            cp "$old" "$RUNNER_TEMP/site/data.js"
+          fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: gr50-site
+          path: ${{ runner.temp }}/site
+          if-no-files-found: error
+          retention-days: 1
+
   # CR18 (trading_lab/trend) is the home page and must succeed. The older V3 (trading_lab/cr18) only feeds its own page.
   build:
-    needs: ur30
+    needs: [ur30, gr50]
     if: ${{ !cancelled() && github.ref == 'refs/heads/master' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -156,17 +217,24 @@ jobs:
           name: ur30-site
           path: ${{ runner.temp }}/ur30-site
 
+      - name: Fetch the GR50 page
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: gr50-site
+          path: ${{ runner.temp }}/gr50-site
+
       - name: Stage only the approved static files
         id: stage
         run: |
           stage="$(mktemp -d "$RUNNER_TEMP/pages.XXXXXXXX")"
-          python3 - "$stage" "$RUNNER_TEMP/ur30-site" <<'PY'
+          python3 - "$stage" "$RUNNER_TEMP/ur30-site" "$RUNNER_TEMP/gr50-site" <<'PY'
           from hashlib import sha256
           from pathlib import Path
           from shutil import copyfile
           import sys
 
-          target, ur30 = Path(sys.argv[1]), Path(sys.argv[2])
+          target, ur30, gr50 = map(Path, sys.argv[1:])
           common = {"index.html", "mark.svg", "style.css", "data.js", "app.js"}
           pages = [
               ("", Path("trend/public"), common | {"charts.js", "views.js"}, Path("trend/build/data.js")),
@@ -174,10 +242,11 @@ jobs:
                common | {"signals.js", "charts.js", "returns.js", "ledger.js"},
                Path("cr18/build/live/data.js")),
           ]
-          if ur30.is_dir() and {item.name for item in ur30.iterdir()} == common:
-              pages.append(("ur30", ur30, common, ur30 / "data.js"))
-          else:
-              print("::warning::UR30 page missing from this release.")
+          for name, site in (("ur30", ur30), ("gr50", gr50)):
+              if site.is_dir() and {item.name for item in site.iterdir()} == common:
+                  pages.append((name, site, common, site / "data.js"))
+              else:
+                  print(f"::warning::{name.upper()} page missing from this release.")
           for folder, source, allowed, data in pages:
               if source.is_symlink() or not source.is_dir():
                   raise SystemExit(f"Expected a real directory: {source}")
