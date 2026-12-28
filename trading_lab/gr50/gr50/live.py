@@ -27,7 +27,7 @@ from ur30.live import fetch_csv  # noqa: E402
 from ur30.strategy import align_rates, confirmed_bear  # noqa: E402
 
 VERSION = "1.0"
-FORMAT = 2  # data.js 的列有变化就加一，发布流程据此判断旧数据还能不能用
+FORMAT = 3  # data.js 的内容格式有变化就加一，发布流程据此判断旧数据还能不能用
 TREND = S.ROOT.parent / "trend"
 CODES = {"纳指": "sh513100", "标普": "sh513500", "创业板": "sz159915", "科创50": "sh588000",
          "红利": "sh515180", "国债": "sh511260", "货币": "sh511880"}
@@ -169,25 +169,19 @@ def payload(records, sig, prices):
     if (abs(past[-1]["nav"] / FROZEN[0] - 1) > 1e-6) or len(past_trades) != FROZEN[1]:
         fail("回测和冻结结果不一致")
 
-    # 回测每周一行，回撤取当周最深；模拟账户每天一行，净值接在回测后面。
+    # 每个 A 股交易日一行，模拟账户的净值接在回测后面。
     joined = past + [dict(x, nav=x["nav"] * past[-1]["nav"]) for x in account[1:]]
     first = rows[S.START]
     dividend = dict(zip(market.dates, market.dividend))
     series = [[x["nav"] for x in joined], [dividend[x["day"]] / dividend[S.START] for x in joined], [rows[x["day"]]["csi"] / first["csi"] for x in joined],
               [rows[x["day"]]["spx"] / first["spx"] for x in joined]]
     falls = [drawdown(s) for s in series]
-    out, deepest = [], [0] * len(series)
+    out = []
     for i, x in enumerate(joined):
-        day = x["day"]
-        deepest = [min(a, f[i]) for a, f in zip(deepest, falls)]
-        week = lambda d: datetime.fromisoformat(d).isocalendar()[:2]  # noqa: E731
-        if i and day < S.BASE and week(joined[i + 1]["day"]) == week(day):
-            continue
-        r = rows[day]
-        out.append([day, *(round(s[i], 4) for s in series), *(round(v, 4) for v in deepest),
+        day, r = x["day"], rows[x["day"]]
+        out.append([day, *(round(s[i], 4) for s in series), *(round(f[i], 4) for f in falls),
                     *(round(v, 4) for v in S.look_through(x["w"], sleeve[day]["weights"])),
                     round(S.lever(r["vol"], r["spread"], r["bear"]), 3)])
-        deepest = [0] * len(series)
 
     s = sig.iloc[-1]
     piece = S.parts(s["vol"], s["spread"], s["bear"])

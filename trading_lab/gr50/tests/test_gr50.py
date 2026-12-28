@@ -81,6 +81,11 @@ class Feed(unittest.TestCase):
         self.assertAlmostEqual(new["nq"], base["nq"] * 1.1)
         self.assertAlmostEqual(new["spx"], base["spx"] * 1.1)
 
+    def test_published_curve_is_daily(self):
+        text = (S.ROOT / "public" / "data.js").read_text(encoding="utf-8")
+        shown = [r[0] for r in json.loads(text[len("window.GR50="):-2])["days"]]
+        self.assertEqual([d for d in shown if d <= S.BASE], [d for d in SLEEVE if S.START <= d <= S.BASE])
+
     def test_drawdown(self):
         self.assertEqual(live.drawdown([1, 2, 1, 3]), [0, 0, -.5, 0])
 
