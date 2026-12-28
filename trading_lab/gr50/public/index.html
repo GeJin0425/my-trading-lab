@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>GR50 · 全球轮动 50</title>
-<meta name="description" content="GR50 模拟账户看板：人民币账户在 A 股和国内纳指、标普 ETF 之间轮动。今天的仓位、触发条件、净值和调仓记录。历史为回测，不连接券商。" />
+<meta name="description" content="GR50 模拟账户看板：人民币账户在 A 股和国内纳指、标普 ETF 之间轮动。当前仓位、触发条件、净值和调仓记录。历史为回测，不连接券商。" />
 <link rel="icon" href="mark.svg" type="image/svg+xml" />
 <link rel="stylesheet" href="style.css" />
 <script>try{document.documentElement.dataset.theme=localStorage.getItem('gr50-theme')||'dark'}catch{}</script>
@@ -23,11 +23,12 @@
   <noscript>请启用 JavaScript 以加载图表。</noscript>
 
   <section class="panel lead" id="today">
-    <h2 id="headline"></h2>
+    <h2>当前仓位</h2>
     <p class="muted" id="subline"></p>
+    <p id="change"></p>
     <div class="split" id="split" role="img"></div>
     <div class="legend" id="splitLegend"></div>
-    <div class="head money"><h3>按目标算份数</h3><label>本金 <input id="capital" type="text" inputmode="numeric" autocomplete="off" aria-describedby="capitalError" /> 元</label></div>
+    <div class="head money"><h3>按本金算份数</h3><label>本金 <input id="capital" type="text" inputmode="numeric" autocomplete="off" aria-describedby="capitalError" /> 元</label></div>
     <p class="warn small" id="capitalError" aria-live="polite"></p>
     <div class="scroll"><table id="holdings"></table></div>
     <p class="muted small" id="lots"></p>

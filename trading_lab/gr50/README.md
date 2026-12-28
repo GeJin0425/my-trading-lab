@@ -19,7 +19,7 @@
 cd trading_lab/gr50
 python3 -m pip install -r requirements.txt
 python3 -m unittest discover -s tests     # 核对规则和冻结的回测
-python3 -m gr50.live                      # 下载收盘价和利率，打印目标仓位
+python3 -m gr50.live                      # 下载收盘价和利率，打印仓位
 python3 -m gr50.live --site public        # 同时更新看板数据
 ```
 

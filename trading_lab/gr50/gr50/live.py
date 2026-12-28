@@ -27,7 +27,7 @@ from ur30.live import fetch_csv  # noqa: E402
 from ur30.strategy import align_rates, confirmed_bear  # noqa: E402
 
 VERSION = "1.0"
-FORMAT = 3  # data.js 的内容格式有变化就加一，发布流程据此判断旧数据还能不能用
+FORMAT = 4  # data.js 的内容格式有变化就加一，发布流程据此判断旧数据还能不能用
 TREND = S.ROOT.parent / "trend"
 CODES = {"纳指": "sh513100", "标普": "sh513500", "创业板": "sz159915", "科创50": "sh588000",
          "红利": "sh515180", "国债": "sh511260", "货币": "sh511880"}
@@ -210,14 +210,14 @@ def payload(records, sig, prices):
         "backtest": [[r4(v) for v in S.summary(q[:len(past)], [p["day"] for p in past])] for q in series],
         "account": {"nav": r4(mine["nav"]), "invested": mine["invested"],
                     "div": r4(dividend[asof] / dividend[S.BASE]),
-                    "csi": r4(rows[asof]["csi"] / rows[S.BASE]["csi"]), "spx": r4(rows[asof]["spx"] / rows[S.BASE]["spx"]),
-                    "now": [r4(v) for v in S.look_through(mine["w"], sleeve[asof]["weights"])] if mine["invested"] else None},
+                    "csi": r4(rows[asof]["csi"] / rows[S.BASE]["csi"]), "spx": r4(rows[asof]["spx"] / rows[S.BASE]["spx"])},
         "signal": {"lever": r4(x), "parts": [r4(v) for v in piece], "vol": r4(s["vol"]), "spread": r4(s["spread"]),
                    "y2": r4(s["y2"]), "ff": r4(s["ff"]), "bear": bool(s["bear"]), "close": r4(s["close"]),
                    "ma200": r4(s["ma200"]), "below": sig.attrs["below"], "run": sig.attrs["run"], "flipped": r4(flipped),
                    "flippedGoal": [r4(v) for v in S.split(flipped)]},
-        "target": {"weights": [r4(v) for v in S.look_through(goal, inner)], "act": bool(act),
-                   "china": pending and "，".join(pending["why"])},
+        "position": {"weights": [r4(v) for v in position(mine, goal, inner, act)], "changed": bool(act or pending),
+                     "before": [r4(v) for v in S.look_through(mine["w"], sleeve[asof]["weights"])] if mine["invested"] else None,
+                     "gap": 0 if act else r4(max(abs(p - q) for p, q in zip(goal, mine["w"])))},
         "china": {"gates": [r4(v) for v in gates], "scale": r4(S.growth_scale(s["spread"])),
                   "price": cr.triggers(market, result["signal"][-1]), "state": result["signal"][-1]["state"],
                   "monthEnd": cr.month_close(upcoming)},
@@ -242,6 +242,11 @@ def latest_prices(asof):
     return out
 
 
+def position(account, goal, inner, act):
+    """该拿的仓位。要调就是新目标，不用调就是模拟账户现在的比例。"""
+    return S.look_through(goal if act else account["w"], inner)
+
+
 def render(data):
     text = json.dumps(data, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
     return f"window.GR50={text};\n"
@@ -256,10 +261,10 @@ def main():
     data = payload(records, signals(px, rates(px.index)), latest_prices(records[-1]["day"]))
     if a.site:
         Path(a.site, "data.js").write_text(render(data), encoding="utf-8")
-    s, t = data["signal"], data["target"]
+    s, t = data["signal"], data["position"]
     print(f"### GR50 {VERSION} · A 股 {data['asof']} 收盘，美股 {data['usAsof']} 收盘\n")
     print(f"倍数 {s['lever']:.2f} · 模拟账户 {data['account']['nav'] - 1:+.2%}\n")
-    print(f"{data['next']} {'按目标调仓' if t['act'] or t['china'] else '不用调仓'}："
+    print(f"{data['next']} 的仓位{'（有调整）' if t['changed'] else ''}："
           + " · ".join(f"{n} {w:.1%}" for n, w in zip(data["assets"], t["weights"])))
 
 

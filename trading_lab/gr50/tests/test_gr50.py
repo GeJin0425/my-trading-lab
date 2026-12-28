@@ -86,6 +86,14 @@ class Feed(unittest.TestCase):
         shown = [r[0] for r in json.loads(text[len("window.GR50="):-2])["days"]]
         self.assertEqual([d for d in shown if d <= S.BASE], [d for d in SLEEVE if S.START <= d <= S.BASE])
 
+    def test_position(self):
+        inner, goal, held = (0, 0, .5, .2, .3), (.25, .25, .5), dict(w=(.2, .2, .6))
+        for act, first, dividend in ((True, .25, .25), (False, .2, .3)):
+            w = live.position(held, goal, inner, act)
+            self.assertAlmostEqual(w[0], first)
+            self.assertAlmostEqual(w[4], dividend)
+            self.assertAlmostEqual(sum(w), 1)
+
     def test_drawdown(self):
         self.assertEqual(live.drawdown([1, 2, 1, 3]), [0, 0, -.5, 0])
 

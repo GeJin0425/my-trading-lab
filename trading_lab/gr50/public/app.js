@@ -10,30 +10,29 @@ const el = (tag, text, attrs = {}) => {
 const pct = (v, n = 1) => (v <= -0.5 / 10 ** (n + 2) ? '−' : '') + Math.abs(v * 100).toFixed(n) + '%'
 const signed = (v, n = 1) => (v > 0 ? '+' : '') + pct(v, n)
 const num = (v, n) => (v < 0 ? '−' : '') + Math.abs(v).toFixed(n)
-const md = d => `${+d.slice(5, 7)} 月 ${+d.slice(8)} 日`
 const store = { get(k) { try { return localStorage.getItem(k) } catch { return null } }, set(k, v) { try { localStorage.setItem(k, v) } catch { /* 隐私模式 */ } } }
 const KEYS = ['nq', 'sp', 'cy', 'kc', 'hl', 'bond', 'cash']
 const FULL = ['纳指 ETF', '标普 ETF', '创业板', '科创50', '中证红利', '十年国债', '货币基金']
 const LINES = [['GR50', 'gr', 3], ['中证红利全收益', 'hl', 1.8], ['沪深300全收益', 'csi', 1.8], ['标普500（人民币）', 'spx', 1.8]]
-const { signal: s, target: t, china: c, account: acc } = D
+const { signal: s, position: t, china: c, account: acc } = D
 const goal = t.weights, us = goal[0] + goal[1], growth = goal[2] + goal[3], guard = goal[5] + goal[6]
 const swatch = k => el('i', null, { style: `background:var(--${k})` })
 
-// 今天怎么做
+// 仓位
 $('asof').textContent = `A 股截至 ${D.asof} 收盘，美股截至 ${D.usAsof} 收盘。`
 const age = (Date.now() - Date.parse(D.asof + 'T08:00:00Z')) / 864e5
 if (age > 5) { $('stale').hidden = false; $('stale').textContent = ` 已有 ${Math.floor(age)} 天没有更新，遇长假属正常。` }
 const settled = D.usAsof >= D.asof
-$('headline').textContent = !acc.invested ? `${md(D.next)}收盘前，按下面的目标建仓`
-  : t.act ? `${md(D.next)}收盘前，要调仓` : t.china ? `${md(D.next)}收盘前，A 股部分要调仓` : `${md(D.next)}不用动`
-$('subline').textContent = `目标：美股 ${pct(us, 0)}，A 股红利 ${pct(goal[4], 0)}，创业板和科创50 ${pct(growth, 0)}，国债和货币基金 ${pct(guard, 0)}。`
-  + (acc.invested ? `模拟账户从 ${D.base} 起累计 ${signed(acc.nav - 1, 2)}，同期中证红利 ${signed(acc.div - 1, 2)}，沪深300 ${signed(acc.csi - 1, 2)}，标普500（人民币）${signed(acc.spx - 1, 2)}。` : '模拟账户从现金起步。')
-  + (settled ? '' : '今晚美股收盘后，目标可能还会变。')
+const moved = t.before ? goal.map((v, i) => [FULL[i], t.before[i], v]).filter(x => Math.abs(x[2] - x[1]) >= 0.005) : []
+$('subline').textContent = `美股 ${pct(us, 0)}，A 股红利 ${pct(goal[4], 0)}，创业板和科创50 ${pct(growth, 0)}，国债和货币基金 ${pct(guard, 0)}。`
+  + (acc.invested ? `模拟账户从 ${D.base} 起累计 ${signed(acc.nav - 1, 2)}，同期中证红利 ${signed(acc.div - 1, 2)}，沪深300 ${signed(acc.csi - 1, 2)}，标普500（人民币）${signed(acc.spx - 1, 2)}。` : '')
+  + (settled ? '' : '今晚美股收盘后可能还会变。')
+$('change').textContent = t.before ? (t.changed && moved.length ? '和上个交易日比：' + moved.map(([n, a, b]) => `${n} ${pct(a, 0)} → ${pct(b, 0)}`).join('，') : '和上个交易日比：没有调整') : ''
 goal.forEach((v, i) => {
   if (v >= 0.0005) $('split').append(el('i', null, { style: `flex:${v};background:var(--${KEYS[i]})` }))
   const item = el('span'); item.append(swatch(KEYS[i]), `${FULL[i]} ${pct(v)}`); if (v >= 0.0005) $('splitLegend').append(item)
 })
-$('split').setAttribute('aria-label', '目标仓位：' + goal.map((v, i) => `${FULL[i]} ${pct(v)}`).join('，'))
+$('split').setAttribute('aria-label', '仓位：' + goal.map((v, i) => `${FULL[i]} ${pct(v)}`).join('，'))
 
 const row = (cells, tag = 'td') => { const r = el('tr'); cells.forEach(x => { const n = el(tag); n.append(...[].concat(x)); r.append(n) }); return r }
 const LOT = 100
@@ -43,12 +42,12 @@ function holdings() {
   $('capitalError').textContent = ok ? '' : '请输入 1,000 到 10 亿之间的数字'
   if (!ok) return
   store.set('gr50-capital', String(money))
-  const p = D.prices, head = ['', '目标', ...(acc.now ? ['现有'] : []), '金额', ...(p ? ['份数', '现价'] : [])]
+  const p = D.prices, head = ['', '仓位', '金额', ...(p ? ['份数', '现价'] : [])]
   let left = money
   const body = goal.map((v, i) => {
     const name = D.assets[i], price = p && p[name], n = price ? Math.floor((money * v) / price / LOT) * LOT : 0
     left -= n * (price || 0)
-    return row([[swatch(KEYS[i]), FULL[i], el('small', D.codes[name])], pct(v), ...(acc.now ? [pct(acc.now[i])] : []), Math.round(money * v).toLocaleString('en-US'), ...(p ? [n.toLocaleString('en-US'), String(price)] : [])])
+    return row([[swatch(KEYS[i]), FULL[i], el('small', D.codes[name])], pct(v), Math.round(money * v).toLocaleString('en-US'), ...(p ? [n.toLocaleString('en-US'), String(price)] : [])])
   })
   $('holdings').replaceChildren(row(head, 'th'), ...body)
   $('lots').textContent = p ? `份数按 ${D.asof} 收盘价、100 份整手向下取整，大约剩 ${Math.round(left).toLocaleString('en-US')} 元零钱。本金只存在你自己的浏览器里。` : '今天没取到全部现价，暂不显示份数。'
@@ -70,6 +69,7 @@ const above = c.gates.filter(v => v > 0).length
 ;[
   s.lever < 0.995 ? `美股：倍数低于 1，纳指和标普一起减，各拿 25% 的 ${pct(s.lever, 0)}。减下来的钱转进 CR18。` : s.lever < 1.995 ? '美股：倍数在 1 和 2 之间，合计拿满 50%，标普正逐步换成纳指。' : '美股：倍数到 2，50% 全拿纳指。',
   `成长：创业板站上 120、200、300 日线中的 ${above} 条${above ? '' : '，所以创业板和科创50 都不拿'}。利差倍数 ${c.scale.toFixed(2)}，下次定仓时用。`,
+  ...(t.gap >= 0.01 ? [`美股现在的仓位和上面算出来的最多差 ${pct(t.gap)}，不到 8 个百分点，所以没动。`] : []),
   c.state === 0 ? '红利：之前涨到位，择时的那一半已经卖出，放在国债和货币基金。' : '红利：两半都拿着。'
 ].forEach(x => $('because').append(el('li', x)))
 
