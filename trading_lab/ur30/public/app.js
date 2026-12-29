@@ -21,7 +21,7 @@ const parse = (r, nav) => ({ d: r[0], t: time(r[0]), nav, w: r.slice(5, 11), gap
 const rows = history.map(r => parse(r, r.slice(1, 5)))
 live.days.slice(1).forEach(r => rows.push(parse(r, [1, 2, 3, 4].map(k => end[k] * r[k]))))
 const LINES = [['UR30', 'ur', 2.6], ['QQQ', 'nq', 1.5], ['伯克希尔', 'brk', 1.5]], NAMES = [...LINES.map(l => l[0]), '1.0 版']
-const ASSET = { QLD: ['QLD', '2 倍纳指', 'qld'], QQQM: ['QQQM', '纳指', 'qqqm'], 'BRK-B': ['伯克希尔', 'BRK-B', 'brk'], SGOV: ['SGOV', '短期国债', 'idle'], GLDM: ['GLDM', '黄金', 'idle'], VGIT: ['VGIT', '中期国债', 'idle'], GDE: ['GDE', '美股加黄金', 'gde'], DBMF: ['DBMF', '管理期货', 'dbmf'] }
+const ASSET = { QQQM: ['QQQM', '纳指', 'qqqm'], QLD: ['QLD', '2 倍纳指', 'qld'], 'BRK-B': ['伯克希尔', 'BRK-B', 'brk'], SGOV: ['SGOV', '短期国债', 'idle'], GLDM: ['GLDM', '黄金', 'idle'], VGIT: ['VGIT', '中期国债', 'idle'], GDE: ['GDE', '美股加黄金', 'gde'], DBMF: ['DBMF', '管理期货', 'dbmf'] }
 
 // 扭索纹：美元和国债券上的雕刻花纹。同一条波浪线转着相位画很多遍，交织成网。
 {
@@ -87,17 +87,19 @@ $('exposure').textContent = `折算成股票仓位是 ${pct(stock(now.slice(5, 1
 const legs = [['纳指', nq], ['伯克希尔', hold('BRK-B')], ['闲置资金', hold('SGOV') + hold('GLDM') + hold('VGIT')], ['GDE 和 DBMF', hold('GDE') + hold('DBMF')]].filter(x => x[1] >= 0.0005)
 $('lands').style.gridTemplateColumns = legs.map(x => `minmax(116px, ${(x[1] * 100).toFixed(2)}fr)`).join(' ')
 $('lands').append(...legs.map(([name, v]) => el('p', [name, el('b', pct(v))])))
-const shown = Object.keys(ASSET).filter(a => hold(a) >= 0.0005 || live.target[a] >= 0.0005)
+// QLD 是主要工具，没拿也写出 0；黄金和中期国债只在拿着时列出，平时用一句话交代
+const used = a => hold(a) >= 0.0005 || live.target[a] >= 0.0005, shown = Object.keys(ASSET).filter(a => a === 'QLD' || used(a)), spare = ['GLDM', 'VGIT'].filter(a => !used(a))
 shown.forEach(a => { if (hold(a) >= 0.0005) $('split').append(el('i', null, { style: `flex:${hold(a)};background:var(--${ASSET[a][2]})` })) })
+if (spare.length) $('holdings').after(el('p', `闲置资金有时会换一部分到 ${spare.map(a => `${a}（${ASSET[a][1]}）`).join('或 ')}，现在是 0。`, { class: 'note' }))
 $('split').setAttribute('aria-label', '仓位：' + shown.map(a => `${ASSET[a][0]} ${pct(hold(a))}`).join('，'))
-$('holdings').replaceChildren(row(['', '现在', '最新信号'], 'th'), ...shown.map(a => row([[el('span', null, { class: 'dot', style: `background:var(--${ASSET[a][2]})` }), ASSET[a][0], el('small', ASSET[a][1])], pct(hold(a)), pct(live.target[a] || 0)])))
+$('holdings').replaceChildren(row(['', '现在', '最新信号'], 'th'), ...shown.map(a => { const line = row([[el('span', null, { class: 'dot', style: `background:var(--${ASSET[a][2]})` }), ASSET[a][0], el('small', ASSET[a][1])], pct(hold(a)), pct(live.target[a] || 0)]); if (!used(a)) line.className = 'zero'; return line }))
 const raw = Math.min(0.36 / s.vol, 2)
 const formula = (title, note, terms) => {
   const box = el('div', null, { class: 'terms' })
   terms.forEach(([v, text], i) => { const out = i === terms.length - 1; if (i) box.append(el('i', out ? '=' : '×')); box.append(el('div', [el('b', v), el('span', text)], out ? { class: 'out' } : {})) })
   $('formulas').append(el('div', [el('h3', title), box, el('p', note)]))
 }
-formula('纳指拿几倍', s.lever < 1 ? '不到 1 倍，省下的钱放闲置资金。' : '超过 1 倍的部分用 QLD。', [[raw.toFixed(2), `波动 ${pct(s.vol, 0)}`], [s.cut.toFixed(2), `利差 ${num(s.spread, 2)}`], [s.bear ? '0.5' : '1', s.bear ? '200 日线下' : '200 日线上'], [s.lever.toFixed(2), '倍']])
+formula('纳指拿几倍', s.lever > 1 ? '超过 1 倍，用 QLD 加杠杆，最高 2 倍。' : `超过 1 倍才用 QLD 加杠杆，最高 2 倍。现在不到 1 倍${used('QLD') ? '' : '，所以 QLD 是 0'}。`, [[raw.toFixed(2), `波动 ${pct(s.vol, 0)}`], [s.cut.toFixed(2), `利差 ${num(s.spread, 2)}`], [s.bear ? '0.5' : '1', s.bear ? '200 日线下' : '200 日线上'], [s.lever.toFixed(2), '倍']])
 formula('伯克希尔拿多少', `QQQ 相对伯克希尔，${s.score < 0.33 ? '不算贵' : s.score < 0.67 ? '偏贵' : '很贵'}。`, [['40%', '上限'], [s.score.toFixed(2), '贵不贵'], [s.tight ? '1.5' : '0.5', s.tight ? '利率偏紧' : '利率不紧'], [pct(s.brk), s.brk > 0.3999 ? '已到上限' : '占账户']])
 
 // 下一次变动
