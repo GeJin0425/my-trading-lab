@@ -86,10 +86,10 @@ class Rules(unittest.TestCase):
         self.assertEqual([r[0] for r in rows], sorted({r[0] for r in rows}))
         self.assertEqual(len(rows), 6617)
         self.assertAlmostEqual(rows[-1][1], 76.55, 1)
-        self.assertAlmostEqual(rows[-1][2], 50.94, 1)
+        self.assertAlmostEqual(rows[-1][4], 50.94, 1)
         for r in rows:
-            self.assertEqual(len(r), 12)
-            self.assertAlmostEqual(sum(r[4:10]), 1, 2)
+            self.assertEqual(len(r), 13)
+            self.assertAlmostEqual(sum(r[5:11]), 1, 2)
 
 
 if __name__ == "__main__":

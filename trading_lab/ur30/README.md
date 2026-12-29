@@ -35,7 +35,7 @@ python3 -m ur30.live --site public        # 同时更新看板数据
 |---|---|
 | `ur30/strategy.py` | 信号、目标仓位、逐日记账 |
 | `ur30/live.py` | 下载行情和利率，更新模拟账户和看板数据 |
-| `data/backtest.csv` | 冻结的回测，每个交易日一行：净值、仓位、差距、利差 |
+| `data/backtest.csv` | 冻结的回测，每个交易日一行：净值（UR30、QQQ、伯克希尔、1.0）、仓位、差距、利差 |
 | `public/` | 看板 |
 | `tests/` | 测试 |
 

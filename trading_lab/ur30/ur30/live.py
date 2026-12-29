@@ -73,7 +73,10 @@ def snapshot(px, rates):
     sig = signals(px, rates)
     ur, trades = simulate(px, sig, START)
     old, _ = simulate(px, sig, START, version="1.0")
-    qqq = px["QQQ"].loc[START:]
+    qqq, brk = px["QQQ"].loc[START:], px["BRK-B"].loc[START:]
+    ma = px["QQQ"].rolling(200).mean()
+    side = (px["QQQ"] < ma).tolist()  # 连续几天在均线的同一侧
+    run = next((i for i, x in enumerate(reversed(side)) if x != side[-1]), len(side))
     last = sig.iloc[-1]
     clean = lambda w: {s: round(float(v), 4) for s, v in w.items() if v > 5e-4}
     num = lambda k: round(float(last[k]), 4)
@@ -82,12 +85,13 @@ def snapshot(px, rates):
         "signal": {"lever": num("lever_1.1"), "cut": num("cut_1.1"), "vol": num("vol"), "bear": bool(last["bear"]),
                    "score": num("score"), "brk": num("brk_1.1"), "pct5y": num("pct5y"), "gap": num("gap"),
                    "y2": num("y2"), "ff": num("ff"), "spread": num("spread"), "hike": num("hike"),
-                   "tight": bool(last["tight"])},
+                   "tight": bool(last["tight"]), "close": round(float(qqq.iloc[-1]), 2),
+                   "ma200": round(float(ma.iloc[-1]), 2), "below": side[-1], "run": run},
         "holding": clean(ur.iloc[-1].drop("nav")), "target": clean(target(last)),
         "trades": [{"date": str(t["date"].date()), "reason": t["reason"],
                     "moves": {s: round(float(v), 4) for s, v in t["moves"].items()}} for t in trades],
-        "days": [[str(d.date()), round(float(ur.nav[d]), 6), round(float(old.nav[d]), 6),
-                  round(float(qqq[d] / qqq.iloc[0]), 6), *grouped(ur.loc[d]),
+        "days": [[str(d.date()), round(float(ur.nav[d]), 6), round(float(qqq[d] / qqq.iloc[0]), 6),
+                  round(float(brk[d] / brk.iloc[0]), 6), round(float(old.nav[d]), 6), *grouped(ur.loc[d]),
                   round(float(sig.gap[d]), 4), round(float(sig.spread[d]), 4)] for d in ur.index],
     }
 
@@ -104,7 +108,7 @@ def write_site(live, folder):
             raise SystemExit("数据里有无效数字")
         for y in x.values() if isinstance(x, dict) else x if isinstance(x, list) else ():
             check(y)
-    data = {"version": "1.1", "format": 2, "groups": list(GROUPS), "history": history(), "live": live}
+    data = {"version": "1.1", "format": 3, "groups": list(GROUPS), "history": history(), "live": live}
     check(data)
     text = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     Path(folder, "data.js").write_text(f"window.UR30={text};\n", encoding="utf-8")
@@ -118,7 +122,7 @@ def main():
     live = snapshot(px, load_rates(px.index))
     if a.site:
         write_site(live, a.site)
-    _, ur, old, qqq = live["days"][-1][:4]
+    _, ur, qqq, _, old = live["days"][-1][:5]
     s = live["signal"]
     print(f"UR30 1.1 {live['asof']}：累计 {ur - 1:+.2%}，1.0 版 {old - 1:+.2%}，QQQ {qqq - 1:+.2%}")
     print(f"核心目标 {s['lever']:.2f} 倍，熊市档 {'是' if s['bear'] else '否'}，伯克希尔评分 {s['score']:.2f}")
