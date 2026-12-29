@@ -8,6 +8,7 @@ name: Publish Trading Lab
       - "trading_lab/cr18/**"
       - "trading_lab/ur30/**"
       - "trading_lab/gr50/**"
+      - "trading_lab/pages_sync/**"
       - ".github/workflows/cr18-pages.yml"
   # UTC Monday–Friday. Beijing 18:17, then 00:30 and 07:35 the next morning.
   schedule:
@@ -123,7 +124,7 @@ jobs:
           echo "::warning::GR50 quotes or rates unavailable. Keeping the previous data."
           old="$RUNNER_TEMP/previous.js"
           if curl -fsS --max-time 30 -o "$old" https://gejin0425.github.io/my-trading-lab/gr50/data.js \
-            && [[ "$(head -c 37 "$old")" == 'window.GR50={"format":5,"version":"1.1' ]] && node --check "$old"; then
+            && [[ "$(head -c 38 "$old")" == 'window.GR50={"format":5,"version":"1.1' ]] && node --check "$old"; then
             cp "$old" "$RUNNER_TEMP/site/data.js"
           fi
 
@@ -142,6 +143,7 @@ jobs:
     timeout-minutes: 45
     outputs:
       changed: ${{ steps.records.outputs.changed }}
+      release: ${{ steps.stage.outputs.release }}
     permissions:
       contents: read
     defaults:
@@ -158,6 +160,7 @@ jobs:
           sparse-checkout: |
             /trading_lab/trend/
             /trading_lab/cr18/
+            /trading_lab/pages_sync/
 
       - name: Verify the frozen CR18 backtest and rules
         working-directory: trading_lab/trend
@@ -278,6 +281,11 @@ jobs:
           for script in $(find "$stage" -name '*.js'); do
             node --check "$script"
           done
+          release="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          python3 -m unittest discover -s pages_sync -q
+          node --test pages_sync/test_worker.mjs
+          python3 pages_sync/build.py "$stage" "$release"
+          echo "release=$release" >> "$GITHUB_OUTPUT"
           echo "path=$stage" >> "$GITHUB_OUTPUT"
 
       - name: Save verified market observations for the archive job
@@ -344,3 +352,24 @@ jobs:
       - name: Deploy the site
         id: deployment
         uses: actions/deploy-pages@v4
+
+  sync:
+    needs: [build, deploy]
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/master' &&
+      needs.deploy.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /trading_lab/pages_sync/verify.sh
+      - name: Sync and verify GR50, CR18 and UR30 on Cloudflare
+        env:
+          RELEASE: ${{ needs.build.outputs.release }}
+        run: bash trading_lab/pages_sync/verify.sh "$RELEASE"
