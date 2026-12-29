@@ -1,9 +1,11 @@
-"""GR50 1.0 的信号、目标仓位和逐日记账。规则说明见 docs/strategy.md。
+"""GR50 1.1 的信号、目标仓位和逐日记账。规则说明见 docs/strategy.md。
 
 账户只有人民币。美股部分买国内的纳指和标普 ETF，仓位看 UR30 倍数；
-其余放 CR18，成长仓再按美国利差调整。不连接券商，不下单。
+其余按 CR18 的规则放 A 股，但红利仓买的是价值100，成长仓再按美国利差调整。
+不连接券商，不下单。
 """
 
+import copy
 import csv
 import math
 import sys
@@ -26,7 +28,7 @@ GROWTH_TOP = 1.5         # 利差 0 及以下时，CR18 成长仓乘的倍数；
 BAND = 0.08              # 纳指、标普、CR18 任何一项偏离目标超过 8 个百分点才调
 FEE = 0.001              # 单边成本
 
-ASSETS = ("纳指", "标普", "创业板", "科创50", "红利", "国债", "货币")
+ASSETS = ("纳指", "标普", "创业板", "科创50", "价值100", "国债", "货币")
 
 
 def clip(x, lo, hi):
@@ -59,16 +61,28 @@ def load(path=ROOT / "data" / "history.csv"):
     with path.open(encoding="utf-8", newline="") as f:
         for r in csv.DictReader(f):
             rows[r["day"]] = dict(
-                spread=float(r["spread"]),
+                spread=float(r["spread"]), val=float(r["val"]) if r["val"] else None,
                 **({k: float(r[k]) for k in ("nq", "sp", "spx", "csi", "vol")} | {"bear": r["bear"] == "1"}
                    if r["nq"] else {}),
             )
     return rows
 
 
+def with_value(market, rows):
+    """红利仓换成价值100全收益（480081）。买卖时点仍看 510880，所以 raw、red 不动。
+
+    480081 从 2013 年才有，之前用中证红利接上，只影响回测开始前的波动计算。
+    """
+    first = next(d for d in market.dates if d in rows and rows[d]["val"])
+    ratio = market.dividend[market.dates.index(first)] / rows[first]["val"]
+    m = copy.copy(market)
+    m.dividend = [v if d < first else rows[d]["val"] * ratio for d, v in zip(market.dates, market.dividend)]
+    return m
+
+
 def china_sleeve(market, rows, last_is_month_end):
-    """CR18 部分：原规则，只多一个随利差变化的成长倍数。"""
-    return china.replay(market, last_is_month_end, growth_scale=lambda day: growth_scale(rows[day]["spread"]))
+    """A 股部分：CR18 的规则，红利仓买价值100，再多一个随利差变化的成长倍数。"""
+    return china.replay(with_value(market, rows), last_is_month_end, growth_scale=lambda day: growth_scale(rows[day]["spread"]))
 
 
 def reason(now, before):

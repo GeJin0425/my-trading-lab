@@ -1,6 +1,6 @@
 """下载收盘价和利率，续算 GR50 模拟账户，写出网页用的数据。在 trading_lab/gr50 下运行。
 
-A 股部分直接用 CR18 归档的收盘（trading_lab/trend），这里只另外抓两只美股 ETF、QQQ、标普和利率。
+A 股部分用 CR18 归档的收盘（trading_lab/trend），这里另外抓价值100 和两只美股 ETF、QQQ、标普和利率。
 
 python -m gr50.live                 打印当前状态
 python -m gr50.live --site 目录     另外写出 目录/data.js
@@ -26,12 +26,12 @@ import trend.update as cr  # noqa: E402
 from ur30.live import fetch_csv  # noqa: E402
 from ur30.strategy import align_rates, confirmed_bear  # noqa: E402
 
-VERSION = "1.0"
+VERSION = "1.1"
 FORMAT = 5  # data.js 的内容格式有变化就加一，发布流程据此判断旧数据还能不能用
 TREND = S.ROOT.parent / "trend"
-# 回测用 513100 和 513500，因为它们历史最长；模拟账户从建仓起用下面这两只。
+# 回测用 513100、513500 和价值100全收益指数，因为它们历史最长；模拟账户从建仓起用下面这三只。
 CODES = {"纳指": "sz159632", "标普": "sh513650", "创业板": "sz159915", "科创50": "sh588000",
-         "红利": "sh515180", "国债": "sh511260", "货币": "sh511880"}
+         "价值100": "sz159263", "国债": "sh511260", "货币": "sh511880"}
 
 
 def fail(message):
@@ -119,7 +119,7 @@ def extend(rows, sig, records):
             fail(f"{day} 之前没有可用的美股收盘")
         return x.iloc[-1]
     base, anchor = rows[S.BASE], before(S.BASE)
-    etf = {k: closes(CODES[n], S.BASE, "hfq") for k, n in (("nq", "纳指"), ("sp", "标普"))}
+    etf = {k: closes(CODES[n], S.BASE, "hfq") for k, n in (("nq", "纳指"), ("sp", "标普"), ("val", "价值100"))}
     index = {r["day"]: r["indices"]["H00300"] for r in records}
     for day in days:
         x = before(day)
@@ -142,9 +142,9 @@ def drawdown(values):
 
 
 def china_trades(sleeve, account):
-    """CR18 内部的调仓，换算成占整个账户的比例。"""
+    """A 股部分内部的调仓，换算成占整个账户的比例。"""
     share = {x["day"]: x["w"][2] for x in account if x["invested"]}
-    return [dict(day=t["exec"], kind="A 股", why="，".join(t["why"]), before=[0, 0, *(share[t["exec"]] * x for x in t["before"])],
+    return [dict(day=t["exec"], kind="A 股", why="，".join(t["why"]).replace("红利", "红利信号"), before=[0, 0, *(share[t["exec"]] * x for x in t["before"])],
                  after=[0, 0, *(share[t["exec"]] * x for x in t["after"])])
             for t in sleeve["trades"] if t["exec"] in share and t["before"]]
 

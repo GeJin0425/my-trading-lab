@@ -65,6 +65,28 @@ class Ledger(unittest.TestCase):
         self.assertEqual(a, b)
 
 
+class Value(unittest.TestCase):
+    def setUp(self):
+        self.market = S.china.load()
+        self.rows = {d: r for d, r in ROWS.items() if d <= self.market.dates[-1]}
+        self.swapped = S.with_value(self.market, self.rows)
+
+    def test_only_dividend_changes(self):
+        a, b = self.market, self.swapped
+        self.assertEqual((a.red, a.raw, a.growth, a.bond), (b.red, b.raw, b.growth, b.bond))
+        self.assertNotEqual(a.dividend, b.dividend)
+        self.assertEqual(S.china.load().dividend, a.dividend)
+
+    def test_follows_the_index(self):
+        i, j = (self.market.dates.index(d) for d in ("2020-01-02", "2026-12-25"))
+        want = self.rows["2026-12-25"]["val"] / self.rows["2020-01-02"]["val"]
+        self.assertAlmostEqual(self.swapped.dividend[j] / self.swapped.dividend[i], want)
+
+    def test_timing_still_reads_510880(self):
+        self.assertEqual([x["state"] for x in S.china_sleeve(self.market, self.rows, False)["signal"]],
+                         [x["state"] for x in S.china.replay(self.market, False)["signal"]])
+
+
 class Feed(unittest.TestCase):
     def test_uses_only_previous_us_close(self):
         idx = pd.to_datetime(["2026-12-24", "2026-12-28", "2026-12-29"])
@@ -79,6 +101,7 @@ class Feed(unittest.TestCase):
         new = rows["2026-12-29"]
         self.assertEqual((new["vol"], new["spread"], new["bear"]), (.2, .6, True))
         self.assertAlmostEqual(new["nq"], base["nq"] * 1.1)
+        self.assertAlmostEqual(new["val"], base["val"] * 1.1)
         self.assertAlmostEqual(new["spx"], base["spx"] * 1.1)
 
     def test_published_curve_is_daily(self):
@@ -95,7 +118,8 @@ class Feed(unittest.TestCase):
             self.assertAlmostEqual(sum(w), 1)
 
     def test_live_etfs(self):
-        self.assertEqual((live.CODES["纳指"], live.CODES["标普"]), ("sz159632", "sh513650"))
+        self.assertEqual((live.CODES["纳指"], live.CODES["标普"], live.CODES["价值100"]), ("sz159632", "sh513650", "sz159263"))
+        self.assertEqual(tuple(live.CODES), S.ASSETS)
 
     def test_drawdown(self):
         self.assertEqual(live.drawdown([1, 2, 1, 3]), [0, 0, -.5, 0])

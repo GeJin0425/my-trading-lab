@@ -13,7 +13,7 @@ const num = (v, n) => (v < 0 ? '−' : '') + Math.abs(v).toFixed(n)
 const money = v => Math.round(v).toLocaleString('en-US')
 const store = { get(k) { try { return localStorage.getItem(k) } catch { return null } }, set(k, v) { try { localStorage.setItem(k, v) } catch { /* 隐私模式 */ } } }
 const KEYS = ['nq', 'sp', 'cy', 'kc', 'hl', 'bond', 'cash']
-const FULL = ['纳指 ETF', '标普 ETF', '创业板', '科创50', '中证红利', '十年国债', '货币基金']
+const FULL = ['纳指 ETF', '标普 ETF', '创业板', '科创50', '价值100', '十年国债', '货币基金']
 const LINES = [['GR50', 'gr', 2.6], ['中证红利', 'hlx', 1.5], ['沪深300', 'csi', 1.5], ['标普500', 'spx', 1.5]]
 const { signal: s, position: t, china: c, account: acc } = D
 const goal = t.weights
@@ -30,6 +30,7 @@ const back = n => {
 }
 const live = rows.findIndex(r => r.d === D.base)
 const RANGES = [['全部', 0], ['10 年', back(10)], ['5 年', back(5)], ['3 年', back(3)], ['1 年', back(1)]]
+const REVISED = '2024-10-29'
 let pick = 0, view = rows, dd = [], base = rows[0].nav
 
 function measure(from) {
@@ -54,7 +55,7 @@ function score() {
   $('heroNote').replaceChildren(`1 万元变成 ${money(1e4 * (1 + a.total))} 元，同期中证红利是 ${money(1e4 * (1 + m[1].total))} 元。`, el('br'), `中途最多跌过 ${pct(-a.dd)}，中证红利跌过 ${pct(-m[1].dd)}。`)
   $('stats').replaceChildren(row(['', ...LINES.map((l, k) => [key(k), l[0]])], 'th'),
     row(['最大回撤', ...m.map(x => pct(x.dd))]), row(['波动', ...m.map(x => pct(x.vol))]), row(['收益回撤比', ...m.map(x => one || !x.dd ? '—' : num(x.year / -x.dd, 2))]))
-  $('period').replaceChildren(el('span', first), ' 至 ', el('span', last), `，每天一个点，共 ${view.length.toLocaleString('en-US')} 个交易日。${first >= D.base ? '这段是模拟账户。' : last > D.base ? `${D.base} 及以前是回测。` : '全部是回测，以后的收益应打折看。'}基准都含分红，标普500 折成人民币。`)
+  $('period').replaceChildren(el('span', first), ' 至 ', el('span', last), `，每天一个点，共 ${view.length.toLocaleString('en-US')} 个交易日。${first >= D.base ? '这段是模拟账户。' : last > D.base ? `${D.base} 及以前是回测。` : '全部是回测，以后的收益应打折看。'}${first < REVISED ? '其中价值100 在 2024 年 10 月改版前的走势是按新规则倒推的。' : ''}基准都含分红，标普500 折成人民币。`)
 }
 if (rows.length - live > 5) { $('since').hidden = false; $('since').onclick = () => { pick = pick < 0 ? 0 : -1; draw() } }
 $('account').textContent = acc.invested
@@ -106,14 +107,14 @@ $('steps').append(
   step(s.bear ? 'QQQ 跌破 200 日线，减半' : 'QQQ 没有跌破 200 日线，不减', `现在${s.close < s.ma200 ? '低于' : '高于'}均线 ${pct(Math.abs(s.close / s.ma200 - 1))}。竖线是 1 倍，到这里美国拿满一半`, a1 * a2, s.lever, s.lever.toFixed(2)))
 const above = c.gates.filter(v => v > 0).length
 ;[
-  s.lever < 0.995 ? `美股：倍数低于 1，纳指和标普一起减，各拿 25% 的 ${pct(s.lever, 0)}。减下来的钱转进 CR18。` : s.lever < 1.995 ? '美股：倍数在 1 和 2 之间，合计拿满 50%，标普正逐步换成纳指。' : '美股：倍数到 2，50% 全拿纳指。',
+  s.lever < 0.995 ? `美股：倍数低于 1，纳指和标普一起减，各拿 25% 的 ${pct(s.lever, 0)}。减下来的钱转进 A 股部分。` : s.lever < 1.995 ? '美股：倍数在 1 和 2 之间，合计拿满 50%，标普正逐步换成纳指。' : '美股：倍数到 2，50% 全拿纳指。',
   ...(t.gap >= 0.01 ? [`美股现在的仓位和算出来的最多差 ${pct(t.gap)}，不到 8 个百分点，所以没动。`] : []),
   `成长：创业板站上 120、200、300 日线中的 ${above} 条${above ? '。' : '，所以创业板和科创50 都不拿。'}`,
-  c.state === 0 ? '红利：之前涨到位，择时的那一半已经卖出，放在国债和货币基金。' : '红利：两半都拿着。'
+  c.state === 0 ? '价值100：红利信号之前涨到位，择时的那一半已经卖出，放在国债和货币基金。' : '价值100：两半都拿着。'
 ].forEach(x => $('because').append(el('li', x)))
 
 // 触发条件
-const alloc = g => `纳指 ${pct(g[0], 0)}、标普 ${pct(g[1], 0)}、CR18 ${pct(g[2], 0)}`
+const alloc = g => `纳指 ${pct(g[0], 0)}、标普 ${pct(g[1], 0)}、A 股部分 ${pct(g[2], 0)}`
 const meter = (lo, hi, now, marks, label) => {
   const at = v => Math.max(1, Math.min(99, (v - lo) / (hi - lo) * 100)), m = el('div', null, { class: 'meter', role: 'img', 'aria-label': label })
   marks.forEach(v => m.append(el('u', null, { style: `left:${at(v)}%` })))
@@ -126,10 +127,10 @@ trigger(s.bear ? 'QQQ 站回 200 日线' : 'QQQ 跌破 200 日线', `连续 3 �
   s.below === s.bear ? `${s.close.toFixed(2)}，${s.bear ? '还差' : '高出'} ${pct(Math.abs(s.bear ? s.ma200 / s.close - 1 : side))}` : `${s.close.toFixed(2)}，已连续 ${s.run} 天`,
   `倍数到 ${s.flipped.toFixed(2)}，${alloc(s.flippedGoal)}`, meter(-span, span, side, [0], `QQQ 离 200 日线 ${signed(side)}`))
 const pr = c.price
-if (c.state === 0) trigger('红利买回另一半', `510880 跌到 ${pr.buy.toFixed(2)} 附近${pr.rebuy ? `，或涨到 ${pr.rebuy.toFixed(2)}` : ''}`, pr.now.toFixed(3), '国债和货币基金换回红利',
+if (c.state === 0) trigger('价值100 买回另一半', `510880 跌到 ${pr.buy.toFixed(2)} 附近${pr.rebuy ? `，或涨到 ${pr.rebuy.toFixed(2)}` : ''}`, pr.now.toFixed(3), '国债和货币基金换回价值100',
   pr.rebuy ? meter(pr.buy * 0.98, pr.rebuy * 1.02, pr.now, [pr.buy, pr.rebuy], `510880 现价 ${pr.now}，买回价 ${pr.buy.toFixed(2)} 和 ${pr.rebuy.toFixed(2)}`) : null)
-else trigger('红利卖出一半', '510880 涨到位', pr.now.toFixed(3), '一半红利换成国债和货币基金')
-trigger('CR18 月底定仓', `${c.monthEnd} 收盘后重算`, `创业板离 120 日线 ${signed(c.gates[0], 0)}`, above ? '成长和红利重新分配' : '成长大概率仍是 0')
+else trigger('价值100 卖出一半', '510880 涨到位', pr.now.toFixed(3), '一半价值100 换成国债和货币基金')
+trigger('A 股部分月底定仓', `${c.monthEnd} 收盘后重算`, `创业板离 120 日线 ${signed(c.gates[0], 0)}`, above ? '成长和价值100 重新分配' : '成长大概率仍是 0')
 
 $('weightNote').textContent = '每天收盘时各资产占账户的比例，时间范围跟上面选的一样。' + (acc.invested ? '' : `回测最后一天的仓位和“现在的仓位”略有不同，因为相差不到 8 个百分点时不调仓；模拟账户是 ${D.next} 新建仓。`)
 
@@ -254,7 +255,7 @@ $('monthTable').replaceChildren(row(['', ...Array.from({ length: 12 }, (_, i) =>
 // 调仓记录：调整前后整个账户的比例
 const index = new Map(rows.map((r, i) => [r.d, i]))
 const bar = w => el('div', w.map((v, i) => v >= 0.003 ? el('i', null, { style: `flex:${v};background:var(--${KEYS[i]})` }) : '').filter(Boolean))
-const brief = w => [['纳指', w[0]], ['标普', w[1]], ['成长', w[2] + w[3]], ['红利', w[4]], ['防守', w[5] + w[6]]].map(([n, v]) => `${n} ${Math.round(v * 100)}`).join('，')
+const brief = w => [['纳指', w[0]], ['标普', w[1]], ['成长', w[2] + w[3]], ['价值100', w[4]], ['防守', w[5] + w[6]]].map(([n, v]) => `${n} ${Math.round(v * 100)}`).join('，')
 const byDay = new Map()
 D.trades.forEach(x => byDay.set(x[0], [...(byDay.get(x[0]) || []), x]))
 const logs = [...byDay].reverse()
