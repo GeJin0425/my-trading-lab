@@ -162,8 +162,10 @@ if (c.state === 0) trigger('价值100 买回另一半', `红利 ETF（510880）�
 else trigger('价值100 卖出一半', '红利 ETF（510880）涨到位', `红利 ETF ${pr.now.toFixed(3)}（不持有）`, '一半价值100（159263）换成国债和货币基金')
 trigger('A 股部分月底定仓', `${c.monthEnd} 收盘后重算`, `创业板离 120 日线 ${signed(c.gates[0], 0)}`, above ? '成长和价值100 重新分配' : '成长大概率仍是 0')
 
-if (!acc.invested) $('gapNote').textContent = `仓位图最后一天是回测的仓位，和“现在的仓位”略有不同，因为相差不到 8 个百分点时不调仓。`
-;['change', 'account', 'because', 'triggers', 'rules', 'notes'].forEach(id => tidy($(id)))
+// 模拟账户还没买入时，图里是回测账户，和“现在的仓位”不是同一个账户，要说清楚
+const past = rows[rows.length - 1].w, held = past[0] + past[1]
+if (!acc.invested) $('weightNote').textContent = `图里是回测账户，现在美股 ${pct(held, 0)}，离目标 ${pct(us, 0)} 不到 8 个百分点，所以没调。上面“现在的仓位”是 ${D.next} 开始的新账户，直接按 ${pct(us, 0)}。`
+;['change', 'account', 'because', 'triggers', 'weightNote', 'rules', 'notes'].forEach(id => tidy($(id)))
 
 // 图表
 const NS = 'http://www.w3.org/2000/svg', small = () => innerWidth <= 760
@@ -293,7 +295,7 @@ function drawLever() {
   const g = frame($('leverPlot'), H, `UR30 倍数，最新 ${s.lever.toFixed(2)}`, [0, 0.5, 1, 1.5, 2], y, v => v, 0)
   g.add('line', { x1: L, x2: g.W - g.R, y1: y(1), y2: y(1), stroke: 'var(--warn)', 'stroke-dasharray': '4 4' })
   g.add('path', { d: path(view.map(r => [g.x(r.d), y(r.x)])), fill: 'none', stroke: 'var(--gr)', 'stroke-width': 1.8, 'stroke-linejoin': 'round' })
-  return [g, i => $('leverRead').replaceChildren(el('span', view[i].d), el('span', ['倍数 ', el('b', view[i].x.toFixed(2))]))]
+  return [g, i => $('leverRead').replaceChildren(el('span', view[i].d), el('span', ['倍数 ', el('b', view[i].x.toFixed(2))]), ...(i === view.length - 1 ? [el('span', [`${D.next} 用 `, el('b', s.lever.toFixed(2))])] : []))]
 }
 let width = 0
 function draw() {

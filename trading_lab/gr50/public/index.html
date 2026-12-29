@@ -82,7 +82,7 @@
   </section>
 
   <section class="wide" id="weights">
-    <div class="side"><h2>仓位怎么变</h2></div>
+    <div class="side"><h2>仓位怎么变</h2><p class="note" id="weightNote"></p></div>
     <div>
       <div class="controls"><div class="range" id="range" role="group" aria-label="时间范围"></div><button class="more" id="detail" type="button"></button></div>
       <p class="readout" id="weightRead"></p>
@@ -124,7 +124,7 @@
       <li><b>用哪几只 ETF</b><p>模拟账户的纳指用 159632（华安），标普用 513650（南方），选的时候看溢价、费用和成交量。这两只 2022 年以后才成立，所以 2026-12-28 及以前的回测用历史更长的 513100 和 513500。</p></li>
       <li><b>成交和成本</b><p>全部按场内成交价计算。单边成本 0.1%，没算滑点、整手和税。</p></li>
       <li><b>基准怎么算</b><p>中证红利、沪深300、标普500 只用来比较，不是持仓。用的是中证红利全收益、沪深300全收益，以及标普500全收益折成人民币（SPY 含分红 × 汇率，没有 ETF 溢价）。</p></li>
-      <li><b>图怎么看</b><p>每个交易日一个点，净值图是对数坐标。UR30 倍数是当天交易用的，来自前一晚的美股收盘。<span id="gapNote"></span></p></li>
+      <li><b>图怎么看</b><p>每个交易日一个点，净值图是对数坐标。UR30 倍数是当天交易用的，来自前一晚的美股收盘。</p></li>
       <li><b>只是模拟</b><p>不连接券商，不自动下单，不构成投资建议。你填的本金只存在自己的浏览器里。</p></li>
     </ul>
   </div>
