@@ -12,91 +12,90 @@
 <script defer src="app.js"></script>
 </head>
 <body>
-<header class="wrap top">
-  <a class="brand" href="#top"><img src="mark.svg" width="28" height="28" alt="" /><b>GR50</b><span>全球轮动 50</span></a>
-  <nav aria-label="看板"><a href="../">CR18</a><a href="../ur30/">UR30</a><button id="theme" type="button"></button></nav>
-</header>
-<main class="wrap" id="top">
-  <noscript>请启用 JavaScript 以加载数据。</noscript>
-
-  <section class="score" aria-labelledby="scoreTitle">
-    <div class="scoreHead">
-      <h1 id="scoreTitle">成绩</h1>
-      <div class="seg" id="ranges" role="group" aria-label="时间范围"></div>
+<header class="field" id="top">
+  <div class="wrap">
+    <div class="top">
+      <p class="brand"><b>GR50</b> 全球轮动</p>
+      <nav aria-label="看板"><a href="../">CR18</a><a href="../ur30/">UR30</a><button id="theme" type="button"></button></nav>
     </div>
-    <div class="scoreGrid">
-      <div>
-        <p class="heroLabel" id="heroLabel"></p>
+    <noscript>请启用 JavaScript 以加载数据。</noscript>
+    <div class="lead">
+      <div class="figures">
+        <h1 id="heroLabel"></h1>
         <p class="hero" id="hero"></p>
         <p class="heroNote" id="heroNote"></p>
-        <table class="stats" id="stats"></table>
-        <p class="note" id="period"></p>
+        <table class="matrix" id="matrix"></table>
+        <button class="more" id="since" type="button" hidden>只看上线后</button>
       </div>
       <div class="charts">
-        <p class="readout" id="readout" aria-live="off"></p>
+        <p class="readout" id="readout"></p>
         <div class="plot" id="navPlot"></div>
-        <p class="chartName">回撤，离区间内最高点跌了多少</p>
+        <p class="chartName">离最高点跌了多少</p>
         <div class="plot" id="ddPlot"></div>
       </div>
+      <div class="risk">
+        <table id="stats"></table>
+        <p class="note" id="period"></p>
+      </div>
     </div>
-    <p class="note" id="account"></p>
-  </section>
-
-  <section class="two" id="today">
+  </div>
+</header>
+<main class="wrap">
+  <section>
+    <div class="side"><h2>现在的仓位</h2><p class="note" id="change"></p><p class="note" id="account"></p></div>
     <div>
-      <h2>当前仓位</h2>
-      <p class="note" id="change"></p>
+      <div class="lands"><p>美国 <b id="usShare"></b></p><p>中国 <b id="cnShare"></b></p></div>
       <div class="split" id="split" role="img"></div>
-      <table id="holdings"></table>
-      <p class="warn" id="capitalError" aria-live="polite"></p>
-      <p class="capital"><label for="capital">本金</label><input id="capital" type="text" inputmode="numeric" autocomplete="off" aria-describedby="capitalError lots" /><span>元</span></p>
-      <p class="note" id="lots"></p>
-    </div>
-    <div>
-      <h2>为什么是这个仓位</h2>
-      <table class="factors" id="factors"></table>
-      <ul class="plain" id="because"></ul>
+      <p class="axis"><span>一半</span></p>
+      <div class="pair">
+        <div>
+          <table id="holdings"></table>
+          <p class="capital"><label for="capital">本金</label><input id="capital" type="text" inputmode="numeric" autocomplete="off" aria-describedby="capitalError lots" /><span>元</span></p>
+          <p class="warn" id="capitalError" aria-live="polite"></p>
+          <p class="note" id="lots"></p>
+        </div>
+        <div>
+          <h3>美国拿多少，看这三步</h3>
+          <div class="steps" id="steps"></div>
+          <ul class="plain" id="because"></ul>
+        </div>
+      </div>
     </div>
   </section>
 
-  <section id="next">
-    <h2>接下来什么会触发调仓</h2>
+  <section>
+    <div class="side"><h2>下一次变动</h2><p class="note">刻度条上，粗线是现在的位置，细线是触发的位置。</p></div>
     <dl id="triggers"></dl>
   </section>
 
-  <section class="two" id="returns">
-    <div>
-      <h2>每年收益</h2>
-      <p class="note" id="wins"></p>
+  <section>
+    <div class="side"><h2>每年和每月</h2><p class="note" id="wins"></p></div>
+    <div class="pair returns">
       <table class="heat" id="yearTable"></table>
+      <div><table class="heat months" id="monthTable"></table><p class="note">GR50 每月收益，单位是百分比。红涨绿跌。</p></div>
     </div>
+  </section>
+
+  <section>
+    <div class="side"><h2>仓位怎么变</h2><p class="note" id="weightNote"></p></div>
     <div>
-      <h2>GR50 每月收益</h2>
-      <p class="note">单位是百分比，四舍五入到整数。红涨绿跌，颜色越深幅度越大。</p>
-      <table class="heat months" id="monthTable"></table>
+      <p class="readout" id="weightRead"></p>
+      <div class="plot" id="weightPlot"></div>
+      <h3>UR30 倍数</h3>
+      <p class="note">低于 1，纳指和标普一起减；1 到 2 之间，标普逐步换成纳指。图上是当天交易用的倍数，来自前一晚的美股收盘。</p>
+      <p class="readout" id="leverRead"></p>
+      <div class="plot" id="leverPlot"></div>
     </div>
   </section>
 
-  <section id="weights">
-    <h2>仓位怎么变</h2>
-    <p class="note" id="weightNote"></p>
-    <p class="readout" id="weightRead"></p>
-    <div class="plot" id="weightPlot"></div>
-    <h3>UR30 倍数</h3>
-    <p class="note">决定美股拿多少。低于 1，纳指和标普一起减；1 到 2 之间，标普逐步换成纳指。图上每天的倍数，是那天交易时用的，来自前一晚的美股收盘。</p>
-    <p class="readout" id="leverRead"></p>
-    <div class="plot" id="leverPlot"></div>
-  </section>
-
-  <section id="trades">
-    <h2>调仓记录</h2>
-    <p class="note" id="tradeNote"></p>
-    <ol class="log" id="log"></ol>
-    <button class="more" id="more" type="button"></button>
+  <section>
+    <div class="side"><h2>调仓记录</h2><p class="note" id="tradeNote"></p></div>
+    <div><ol class="log" id="log"></ol><button class="more" id="more" type="button"></button></div>
   </section>
 
   <section id="rules">
-    <h2>规则</h2>
+    <div class="side"><h2>规则</h2></div>
+    <div>
     <ol>
       <li><b>美股拿多少，看 UR30 倍数。</b>倍数 = 36% ÷ QQQ 的 20 日年化波动，最高 2。美国利差（2 年期国债收益率 − 联邦基金利率）到 1 个百分点时打 7 折，0 以下不打折，中间按直线。QQQ 连续 3 天收在 200 日线下方再减半，连续 3 天收回后恢复。</li>
       <li><b>纳指和标普怎么分。</b>倍数不超过 1，两只各占 25% × 倍数。倍数从 1 到 2，标普逐步换成纳指，到 2 时纳指 50%、标普 0。</li>
@@ -112,6 +111,7 @@
       <li>基准是中证红利全收益、沪深300全收益，以及标普500全收益折成人民币（SPY 含分红 × 汇率，没有 ETF 溢价）。</li>
       <li>不连接券商，不自动下单，不构成投资建议。</li>
     </ul>
+    </div>
   </section>
 </main>
 </body>

@@ -29,31 +29,34 @@ const back = n => {
   return Math.max(0, i)
 }
 const live = rows.findIndex(r => r.d === D.base)
-const RANGES = [['全部', 0], ['5 年', back(5)], ['3 年', back(3)], ['1 年', back(1)]]
-if (rows.length - live > 5) RANGES.push(['上线后', live])
+const RANGES = [['全部', 0], ['10 年', back(10)], ['5 年', back(5)], ['3 年', back(3)], ['1 年', back(1)]]
 let pick = 0, view = rows, dd = [], base = rows[0].nav
 
-function measure() {
-  const first = view[0], last = view[view.length - 1], years = (time(last.d) - time(first.d)) / 864e5 / 365.25
+function measure(from) {
+  const part = rows.slice(from), first = part[0], last = part[part.length - 1], years = (time(last.d) - time(first.d)) / 864e5 / 365.25, n = part.length - 1
   return LINES.map((_, k) => {
     const total = last.nav[k] / first.nav[k] - 1
-    let sum = 0, sq = 0
-    for (let i = 1; i < view.length; i++) { const r = view[i].nav[k] / view[i - 1].nav[k] - 1; sum += r; sq += r * r }
-    const n = view.length - 1
-    return { total, year: years >= 0.99 ? (1 + total) ** (1 / years) - 1 : null, dd: Math.min(...dd.map(x => x[k])), vol: Math.sqrt((sq - sum * sum / n) / (n - 1)) * Math.sqrt(243) }
+    let sum = 0, sq = 0, top = first.nav[k], worst = 0
+    for (let i = 1; i < part.length; i++) { const v = part[i].nav[k], r = v / part[i - 1].nav[k] - 1; sum += r; sq += r * r; top = Math.max(top, v); worst = Math.min(worst, v / top - 1) }
+    return { total, year: years >= 0.99 ? (1 + total) ** (1 / years) - 1 : null, dd: worst, vol: Math.sqrt((sq - sum * sum / n) / (n - 1)) * Math.sqrt(243) }
   })
 }
-function score() {
-  const m = measure(), a = m[0], one = a.year == null, first = view[0].d, last = view[view.length - 1].d
-  $('heroLabel').textContent = one ? 'GR50 累计收益' : pick === 3 ? 'GR50 近一年收益' : 'GR50 年化收益'
-  const v = one ? a.total : a.year
-  $('hero').replaceChildren(num(v * 100, 1), el('small', '%'))
-  $('heroNote').textContent = `放 1 万元，变成 ${money(1e4 * (1 + a.total))} 元；同期中证红利是 ${money(1e4 * (1 + m[1].total))} 元。`
-  $('stats').replaceChildren(row(['', one ? '累计' : '年化', '最大回撤', '波动', '收益回撤比'], 'th'), ...m.map((x, k) => row([
-    [el('span', null, { class: 'key', style: `background:var(--${LINES[k][1]})` }), LINES[k][0]],
-    pct(one ? x.total : x.year), pct(x.dd), pct(x.vol), one || !x.dd ? '—' : num(x.year / -x.dd, 2)])))
-  $('period').textContent = `${first} 至 ${last}，${view.length.toLocaleString('en-US')} 个交易日。${first >= D.base ? '模拟账户。' : last > D.base ? `${D.base} 及以前是回测。` : '全部是回测，实际效果应打折。'}基准都含分红，标普500 折成人民币。`
+const ALL = RANGES.map(r => measure(r[1]))
+const key = k => el('span', null, { class: 'key', style: `background:var(--${LINES[k][1]})` })
+function matrix() {
+  const head = el('tr', [el('th', ''), ...RANGES.map(([name], i) => { const b = el('button', name, { type: 'button', 'aria-pressed': i === pick }); b.onclick = () => { pick = i; draw() }; return el('th', b, i === pick ? { class: 'on' } : {}) })])
+  $('matrix').replaceChildren(head, ...LINES.map((l, k) => el('tr', [el('td', [key(k), l[0]]), ...ALL.map((m, i) => el('td', k ? pct(m[k].year) : [num(m[0].year * 100, 1), el('small', '%')], i === pick ? { class: 'on' } : {}))])))
 }
+function score() {
+  const since = pick < 0, m = since ? measure(live) : ALL[pick], a = m[0], one = a.year == null, first = view[0].d, last = view[view.length - 1].d
+  $('heroLabel').textContent = since ? '上线后累计收益' : pick === 4 ? '近 1 年收益' : pick ? `近 ${RANGES[pick][0]}，年化收益` : '2014 年以来，年化收益'
+  $('hero').replaceChildren(num((one ? a.total : a.year) * 100, 1), el('small', '%'))
+  $('heroNote').textContent = `1 万元变成 ${money(1e4 * (1 + a.total))} 元，同期中证红利是 ${money(1e4 * (1 + m[1].total))} 元。`
+  $('stats').replaceChildren(row([since ? '上线后' : pick ? `近 ${RANGES[pick][0]}` : '2014 年以来', '最大回撤', '波动', '收益回撤比'], 'th'), ...m.map((x, k) => row([
+    [key(k), LINES[k][0]], pct(x.dd), pct(x.vol), one || !x.dd ? '—' : num(x.year / -x.dd, 2)])))
+  $('period').textContent = `${first} 至 ${last}，每天一个点，共 ${view.length.toLocaleString('en-US')} 个交易日。${first >= D.base ? '这段是模拟账户。' : last > D.base ? `${D.base} 及以前是回测。` : '全部是回测，以后的收益应打折看。'}基准都含分红，标普500 折成人民币。`
+}
+if (rows.length - live > 5) { $('since').hidden = false; $('since').onclick = () => { pick = pick < 0 ? 0 : -1; draw() } }
 $('account').textContent = acc.invested
   ? `模拟账户从 ${D.base} 起累计 ${signed(acc.nav - 1, 2)}，同期中证红利 ${signed(acc.div - 1, 2)}，沪深300 ${signed(acc.csi - 1, 2)}，标普500 ${signed(acc.spx - 1, 2)}。`
   : `模拟账户从 ${D.next} 开始记录。`
@@ -65,7 +68,10 @@ if (age > 5) $('account').after(el('p', `已有 ${Math.floor(age)} 天没有更�
 const moved = t.before ? goal.map((v, i) => [FULL[i], t.before[i], v]).filter(x => Math.abs(x[2] - x[1]) >= 0.005) : []
 $('change').textContent = (!t.before ? '' : t.changed && moved.length ? '和上个交易日比：' + moved.map(([n, a, b]) => `${n} ${pct(a, 0)} → ${pct(b, 0)}`).join('，') + '。' : '和上个交易日比没有调整。')
   + (D.usAsof >= D.asof ? '' : '今晚美股收盘后可能还会变。')
-goal.forEach((v, i) => { if (v >= 0.0005) $('split').append(el('i', null, { style: `flex:${v};background:var(--${KEYS[i]})` })) })
+const us = goal[0] + goal[1]
+$('usShare').textContent = pct(us, 0)
+$('cnShare').textContent = pct(1 - us, 0)
+goal.forEach((v, i) => { if (i === 2 && us >= 0.0005) $('split').append(el('i', null, { class: 'gap' })); if (v >= 0.0005) $('split').append(el('i', null, { style: `flex:${v};background:var(--${KEYS[i]})` })) })
 $('split').setAttribute('aria-label', '仓位：' + goal.map((v, i) => `${FULL[i]} ${pct(v)}`).join('，'))
 const LOT = 100
 function holdings() {
@@ -93,11 +99,11 @@ holdings()
 
 // 为什么
 const [a1, a2, a3] = s.parts
-$('factors').replaceChildren(
-  row([['QQQ 波动 ' + pct(s.vol), el('small', `36% ÷ ${pct(s.vol)}${0.36 / s.vol > 2 ? '，最高算 2' : ''}`)], a1.toFixed(2)]),
-  row([['美国利差 ' + num(s.spread, 2), el('small', `2 年期国债 ${s.y2.toFixed(2)}% 减联邦基金利率 ${s.ff.toFixed(2)}%`)], '× ' + a2.toFixed(2)]),
-  row([[`QQQ 在 200 日线${s.close < s.ma200 ? '下方' : '上方'} ${pct(Math.abs(s.close / s.ma200 - 1))}`, el('small', s.bear ? '连续 3 天跌破后减半，连续 3 天收回才恢复' : '没有连续 3 天跌破，不减')], '× ' + a3.toFixed(1)]),
-  row(['UR30 倍数', s.lever.toFixed(2)]))
+const step = (name, note, before, now, show) => el('div', [el('p', [name, el('small', note)]), el('b', show), el('u', [...(before > now ? [el('s', null, { style: `width:${before * 50}%` })] : []), el('i', null, { style: `width:${now * 50}%` })])])
+$('steps').append(
+  step(`QQQ 波动 ${pct(s.vol, 0)}`, `36% ÷ ${pct(s.vol, 0)}${0.36 / s.vol > 2 ? '，最高算 2' : ''}`, a1, a1, a1.toFixed(2)),
+  step(`美国利差 ${num(s.spread, 2)}，乘 ${a2.toFixed(2)}`, `2 年期国债 ${s.y2.toFixed(2)}% 减联邦基金利率 ${s.ff.toFixed(2)}%`, a1, a1 * a2, (a1 * a2).toFixed(2)),
+  step(s.bear ? 'QQQ 跌破 200 日线，减半' : 'QQQ 没有跌破 200 日线，不减', `现在${s.close < s.ma200 ? '低于' : '高于'}均线 ${pct(Math.abs(s.close / s.ma200 - 1))}。竖线是 1 倍，到这里美国拿满一半`, a1 * a2, s.lever, s.lever.toFixed(2)))
 const above = c.gates.filter(v => v > 0).length
 ;[
   s.lever < 0.995 ? `美股：倍数低于 1，纳指和标普一起减，各拿 25% 的 ${pct(s.lever, 0)}。减下来的钱转进 CR18。` : s.lever < 1.995 ? '美股：倍数在 1 和 2 之间，合计拿满 50%，标普正逐步换成纳指。' : '美股：倍数到 2，50% 全拿纳指。',
@@ -125,12 +131,12 @@ if (c.state === 0) trigger('红利买回另一半', `510880 跌到 ${pr.buy.toFi
 else trigger('红利卖出一半', '510880 涨到位', pr.now.toFixed(3), '一半红利换成国债和货币基金')
 trigger('CR18 月底定仓', `${c.monthEnd} 收盘后重算`, `创业板离 120 日线 ${signed(c.gates[0], 0)}`, above ? '成长和红利重新分配' : '成长大概率仍是 0')
 
-$('weightNote').textContent = '每天收盘时各资产占账户的比例，时间范围和净值图一致。' + (acc.invested ? '' : `回测最后一天的仓位和“当前仓位”略有不同，因为相差不到 8 个百分点时不调仓；模拟账户是 ${D.next} 新建仓。`)
+$('weightNote').textContent = '每天收盘时各资产占账户的比例，时间范围跟上面选的一样。' + (acc.invested ? '' : `回测最后一天的仓位和“现在的仓位”略有不同，因为相差不到 8 个百分点时不调仓；模拟账户是 ${D.next} 新建仓。`)
 
 // 图表
-const NS = 'http://www.w3.org/2000/svg', L = 46, R = 8
+const NS = 'http://www.w3.org/2000/svg', L = 46
 const path = pts => pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('')
-function frame(node, H, label, ticks, y, fmt) {
+function frame(node, H, label, ticks, y, fmt, R = 8) {
   const W = Math.max(280, Math.round(node.clientWidth)), svg = document.createElementNS(NS, 'svg')
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', label)
   const t0 = time(view[0].d), t1 = time(view[view.length - 1].d)
@@ -143,7 +149,7 @@ function frame(node, H, label, ticks, y, fmt) {
   const step = Math.ceil(marks.length / Math.max(3, Math.floor(W / 95)))
   marks.filter((_, i) => i % step === 0).forEach(d => add('text', { x: x(d), y: H - 4, 'text-anchor': 'middle' }, d.slice(0, monthly ? 7 : 4)))
   node.replaceChildren(svg)
-  return { svg, add, x, W, H }
+  return { svg, add, x, W, H, R }
 }
 // 手指或鼠标滑过时，读数写在图的上方，不挡住曲线。
 function scrub(g, read) {
@@ -164,21 +170,27 @@ const item = (color, name, value) => el('span', [el('i', null, { style: `backgro
 const readNav = i => $('readout').replaceChildren(el('span', view[i].d), ...LINES.map((l, k) => item(l[1], l[0], (view[i].nav[k] / base[k]).toFixed(2))))
 const readDd = i => $('readout').replaceChildren(el('span', view[i].d + ' 回撤'), ...LINES.map((l, k) => item(l[1], l[0], pct(dd[i][k]))))
 function drawNav() {
-  const H = 340, val = r => r.nav.map((v, k) => v / base[k]), all = view.flatMap(val), lo = Math.min(...all) * 0.96, hi = Math.max(...all) * 1.04
+  const H = innerWidth > 1040 ? 430 : 360, val = r => r.nav.map((v, k) => v / base[k]), all = view.flatMap(val), lo = Math.min(...all) * 0.96, hi = Math.max(...all) * 1.04
   const y = v => 10 + (1 - Math.log(v / lo) / Math.log(hi / lo)) * (H - 36)
   let ticks = [0.25, 0.5, 1, 2, 4, 8, 16, 32].filter(v => v > lo && v < hi)
   if (ticks.length < 4) ticks = [0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.4, 1.6, 1.8, 2, 2.5, 3].filter(v => v > lo && v < hi)
   const end = val(view[view.length - 1])
-  const g = frame($('navPlot'), H, '净值，起点为 1，对数坐标。期末 ' + LINES.map((l, k) => `${l[0]} ${end[k].toFixed(2)}`).join('，'), ticks, y, v => v)
+  const g = frame($('navPlot'), H, '净值，起点为 1，对数坐标。期末 ' + LINES.map((l, k) => `${l[0]} ${end[k].toFixed(2)}`).join('，'), ticks, y, v => v, 62)
   ;[3, 2, 1, 0].forEach(k => g.add('path', { d: path(view.map(r => [g.x(r.d), y(r.nav[k] / base[k])])), fill: 'none', stroke: `var(--${LINES[k][1]})`, 'stroke-width': LINES[k][2], 'stroke-linejoin': 'round' }))
   if (view[view.length - 1].d > D.base && view[0].d < D.base) g.add('line', { x1: g.x(D.base), x2: g.x(D.base), y1: 6, y2: H - 22, stroke: 'var(--warn)', 'stroke-dasharray': '4 4' })
+  // 线尾写名字，太近就上下错开
+  const tags = LINES.map((l, k) => ({ k, y: y(end[k]) + 4 })).sort((p, q) => p.y - q.y)
+  tags.forEach((q, i) => { if (i) q.y = Math.max(q.y, tags[i - 1].y + 15) })
+  const over = tags[3].y - (H - 26)
+  if (over > 0) tags.forEach((q, i) => { q.y = Math.min(q.y, H - 26 - (3 - i) * 15) })
+  tags.forEach(q => g.add('text', { x: g.W - g.R + 8, y: q.y, class: 'end', 'font-weight': q.k ? 400 : 700 }, LINES[q.k][0]))
   scrub(g, readNav)
 }
 function drawDd() {
-  const H = 170, lo = Math.min(...dd.flat(), -0.05), step = lo < -0.45 ? 0.2 : lo < -0.2 ? 0.1 : 0.05, y = v => 8 + v / lo * (H - 34), ticks = []
+  const H = innerWidth > 1040 ? 210 : 170, lo = Math.min(...dd.flat(), -0.05), step = lo < -0.45 ? 0.2 : lo < -0.2 ? 0.1 : 0.05, y = v => 8 + v / lo * (H - 34), ticks = []
   for (let v = 0; v >= lo; v -= step) ticks.push(+v.toFixed(2))
-  const g = frame($('ddPlot'), H, '最大回撤：' + LINES.map((l, k) => `${l[0]} ${pct(Math.min(...dd.map(x => x[k])))}`).join('，'), ticks, y, v => pct(v, 0))
-  g.add('path', { d: path([[L, y(0)], ...view.map((r, i) => [g.x(r.d), y(dd[i][0])]), [g.W - R, y(0)]]) + 'Z', fill: 'var(--gr)', 'fill-opacity': 0.12 })
+  const g = frame($('ddPlot'), H, '最大回撤：' + LINES.map((l, k) => `${l[0]} ${pct(Math.min(...dd.map(x => x[k])))}`).join('，'), ticks, y, v => pct(v, 0), 62)
+  g.add('path', { d: path([[L, y(0)], ...view.map((r, i) => [g.x(r.d), y(dd[i][0])]), [g.W - g.R, y(0)]]) + 'Z', fill: 'var(--gr)', 'fill-opacity': 0.14 })
   ;[3, 2, 1, 0].forEach(k => g.add('path', { d: path(view.map((r, i) => [g.x(r.d), y(dd[i][k])])), fill: 'none', stroke: `var(--${LINES[k][1]})`, 'stroke-width': k ? 1 : 1.8, 'stroke-linejoin': 'round' }))
   scrub(g, readDd); readNav(view.length - 1)
 }
@@ -187,7 +199,7 @@ function drawWeights() {
   const g = frame($('weightPlot'), H, '期末仓位：' + FULL.map((n, i) => `${n} ${pct(last.w[i], 0)}`).join('，'), [0, 0.25, 0.5, 0.75, 1], y, v => pct(v, 0))
   const stair = (f, flip) => {
     const pts = []
-    view.forEach((r, i) => { const a = g.x(r.d), b = i + 1 < view.length ? g.x(view[i + 1].d) : g.W - R; pts.push([a, y(f(r))], [b, y(f(r))]) })
+    view.forEach((r, i) => { const a = g.x(r.d), b = i + 1 < view.length ? g.x(view[i + 1].d) : g.W - g.R; pts.push([a, y(f(r))], [b, y(f(r))]) })
     return flip ? pts.reverse() : pts
   }
   KEYS.forEach((key, k) => {
@@ -199,20 +211,19 @@ function drawWeights() {
 function drawLever() {
   const H = 170, y = v => 8 + (1 - v / 2.1) * (H - 34)
   const g = frame($('leverPlot'), H, `UR30 倍数，最新 ${s.lever.toFixed(2)}`, [0, 0.5, 1, 1.5, 2], y, v => v)
-  g.add('line', { x1: L, x2: g.W - R, y1: y(1), y2: y(1), stroke: 'var(--warn)', 'stroke-dasharray': '4 4' })
+  g.add('line', { x1: L, x2: g.W - g.R, y1: y(1), y2: y(1), stroke: 'var(--warn)', 'stroke-dasharray': '4 4' })
   g.add('path', { d: path(view.map(r => [g.x(r.d), y(r.x)])), fill: 'none', stroke: 'var(--gr)', 'stroke-width': 1.8, 'stroke-linejoin': 'round' })
   scrub(g, i => $('leverRead').replaceChildren(el('span', view[i].d), el('span', ['倍数 ', el('b', view[i].x.toFixed(2))])))
 }
 let width = 0
 function draw() {
-  view = rows.slice(RANGES[pick][1]); base = view[0].nav
+  view = rows.slice(pick < 0 ? live : RANGES[pick][1]); base = view[0].nav
   const top = base.slice()
   dd = view.map(r => r.nav.map((v, k) => v / (top[k] = Math.max(top[k], v)) - 1))
-  ;[...$('ranges').children].forEach((b, i) => b.setAttribute('aria-pressed', i === pick))
+  $('since').textContent = pick < 0 ? '看全部' : '只看上线后'
   width = $('navPlot').clientWidth
-  score(); drawNav(); drawDd(); drawWeights(); drawLever()
+  matrix(); score(); drawNav(); drawDd(); drawWeights(); drawLever()
 }
-RANGES.forEach(([name], i) => { const b = el('button', name, { type: 'button' }); b.onclick = () => { pick = i; draw() }; $('ranges').append(b) })
 draw()
 addEventListener('resize', () => { if ($('navPlot').clientWidth !== width) draw() })
 
