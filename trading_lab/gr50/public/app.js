@@ -78,7 +78,7 @@ function score() {
   $('heroNote').replaceChildren('1 万元变成 ', el('b', money(1e4 * (1 + a.total))), ` 元，同期中证红利是 ${money(1e4 * (1 + m[1].total))} 元。`, el('br'), `中途最多跌过 ${pct(-a.dd)}，中证红利跌过 ${pct(-m[1].dd)}。`)
   $('stats').replaceChildren(el('caption', el('span', '比较基准')), row(['', ...LINES.map((l, k) => [key(k), l[0]])], 'th'),
     row(['最大回撤', ...m.map(x => pct(x.dd))]), row(['波动', ...m.map(x => pct(x.vol))]), row(['收益回撤比', ...m.map(x => one || !x.dd ? '—' : num(x.year / -x.dd, 2))]))
-  $('period').replaceChildren(el('span', first), ' 至 ', el('span', last), `，每天一个点，共 ${view.length.toLocaleString('en-US')} 个交易日。${first >= D.base ? '这段是模拟账户。' : last > D.base ? `${D.base} 及以前是回测。` : '全部是回测，以后的收益应打折看。'}${first < REVISED ? '其中价值100 在 2024 年 10 月改版前的走势是按新规则倒推的。' : ''}中证红利、沪深300、标普500 只是比较用的基准，不是持仓，都含分红，标普500 折成人民币。净值图是对数坐标。`)
+  $('period').replaceChildren(el('span', first), ' 至 ', el('span', last), `。${first >= D.base ? '这段是模拟账户。' : last > D.base ? `${D.base} 及以前是回测，应打折看。` : '全部是回测，应打折看。'}${first < REVISED ? '价值100 在 2024 年 10 月以前的走势是倒推的。' : ''}`)
   tidy($('period'))
 }
 if (rows.length - live > 5) { $('since').hidden = false; $('since').onclick = () => { pick = pick < 0 ? 0 : -1; draw() } }
@@ -86,7 +86,7 @@ $('account').textContent = acc.invested
   ? `模拟账户从 ${D.base} 起累计 ${signed(acc.nav - 1, 2)}，同期中证红利 ${signed(acc.div - 1, 2)}，沪深300 ${signed(acc.csi - 1, 2)}，标普500 ${signed(acc.spx - 1, 2)}。`
   : `模拟账户从 ${D.next} 开始记录。`
 const age = (Date.now() - Date.parse(D.asof + 'T08:00:00Z')) / 864e5
-$('account').prepend(`数据截至 A 股 ${D.asof}、美股 ${D.usAsof} 收盘。`)
+$('account').prepend(D.asof === D.usAsof ? `A 股、美股都到 ${D.asof} 收盘。` : `A 股到 ${D.asof} 收盘，美股到 ${D.usAsof}。`)
 if (age > 5) $('account').after(el('p', `已有 ${Math.floor(age)} 天没有更新，遇长假属正常。`, { class: 'warn' }))
 
 // 当前仓位
@@ -100,6 +100,9 @@ goal.forEach((v, i) => { if (i === 2 && us >= 0.0005) $('split').append(el('i', 
 $('split').setAttribute('aria-label', '仓位：' + goal.map((v, i) => `${FULL[i]} ${pct(v)}`).join('，'))
 // 色块够宽才写名字
 const names = () => $('split').querySelectorAll('span').forEach(x => { x.style.visibility = x.offsetLeft + x.offsetWidth + 2 > x.parentNode.clientWidth ? 'hidden' : '' })
+// 首屏的小色带，点一下到完整的仓位
+$('now').append(el('span', '现在的仓位'), el('span', goal.map((v, i) => v >= 0.0005 ? el('i', null, { style: `flex:${v} 0 0;background:var(--${KEYS[i]})` }) : '').filter(Boolean), { class: 'strip' }),
+  el('span', goal.map((v, i) => v >= 0.0005 ? el('span', [SHORT[i] + ' ', el('b', pct(v, 0))]) : '').filter(Boolean), { class: 'list' }))
 const LOT = 100
 function holdings() {
   const text = $('capital').value.replace(/[,，\s]/g, ''), total = Number(text)
@@ -117,7 +120,7 @@ function holdings() {
     return r
   })
   $('holdings').replaceChildren(row(['', '仓位', '金额', ...(p ? ['份数'] : [])], 'th'), ...body)
-  $('lots').textContent = p ? `份数按 ${D.asof} 收盘价算，100 份一手，向下取整，约剩 ${money(left)} 元。本金只存在你自己的浏览器里。` : '今天没取到全部现价，暂不显示份数。'
+  $('lots').textContent = p ? `按 ${D.asof} 收盘价算，100 份一手，约剩 ${money(left)} 元。` : '今天没取到全部现价，暂不显示份数。'
   tidy($('lots'))
 }
 $('capital').value = money(store.get('gr50-capital') || 100000)
@@ -131,13 +134,13 @@ const step = (name, note, before, now, show) => el('div', [el('p', [name, el('sm
 $('steps').append(
   step(`QQQ 波动 ${pct(s.vol, 0)}`, `36% ÷ ${pct(s.vol, 0)}${0.36 / s.vol > 2 ? '，最高算 2' : ''}`, a1, a1, a1.toFixed(2)),
   step(`美国利差 ${num(s.spread, 2)}，乘 ${a2.toFixed(2)}`, `2 年期国债 ${s.y2.toFixed(2)}% 减联邦基金利率 ${s.ff.toFixed(2)}%`, a1, a1 * a2, (a1 * a2).toFixed(2)),
-  step(s.bear ? 'QQQ 跌破 200 日线，减半' : 'QQQ 没有跌破 200 日线，不减', `现在${s.close < s.ma200 ? '低于' : '高于'}均线 ${pct(Math.abs(s.close / s.ma200 - 1))}。竖线是 1 倍，到这里美国拿满一半`, a1 * a2, s.lever, s.lever.toFixed(2)))
+  step(s.bear ? 'QQQ 跌破 200 日线，减半' : 'QQQ 没有跌破 200 日线，不减', `现在${s.close < s.ma200 ? '低于' : '高于'}均线 ${pct(Math.abs(s.close / s.ma200 - 1))}`, a1 * a2, s.lever, s.lever.toFixed(2)))
 const above = c.gates.filter(v => v > 0).length
 ;[
-  s.lever < 0.995 ? `美股：倍数低于 1，纳指和标普一起减，各拿 25% 的 ${pct(s.lever, 0)}。减下来的钱转进 A 股部分。` : s.lever < 1.995 ? '美股：倍数在 1 和 2 之间，合计拿满 50%，标普正逐步换成纳指。' : '美股：倍数到 2，50% 全拿纳指。',
-  ...(t.gap >= 0.01 ? [`美股现在的仓位和算出来的最多差 ${pct(t.gap)}，不到 8 个百分点，所以没动。`] : []),
-  `成长：创业板站上 120、200、300 日线中的 ${above} 条${above ? '。' : '，所以创业板和科创50 都不拿。'}`,
-  c.state === 0 ? '价值100：看信号的红利 ETF（510880）之前涨到位，择时的那一半价值100 已经卖出，放在国债和货币基金。510880 只用来看信号，不持有。' : '价值100：两半都拿着。'
+  s.lever < 0.995 ? `纳指和标普各拿 25% 的 ${pct(s.lever, 0)}，减下来的钱转进 A 股部分。` : s.lever < 1.995 ? '美股拿满 50%，标普正逐步换成纳指。' : '美股拿满 50%，全是纳指。',
+  ...(t.gap >= 0.01 ? [`美股离目标最多差 ${pct(t.gap)}，不到 8 个百分点，所以没动。`] : []),
+  above ? `创业板站上三条均线中的 ${above} 条，按比例拿创业板和科创50。` : '创业板在三条均线下方，创业板和科创50 都不拿。',
+  c.state === 0 ? '红利 ETF（510880）之前涨到位，一半价值100 换成了国债和货币基金。510880 只看信号，不持有。' : '价值100 两半都拿着。'
 ].forEach(x => $('because').append(el('li', x)))
 
 // 触发条件
@@ -154,13 +157,13 @@ trigger(s.bear ? 'QQQ 站回 200 日线' : 'QQQ 跌破 200 日线', `连续 3 �
   s.below === s.bear ? `${s.close.toFixed(2)}，${s.bear ? '还差' : '高出'} ${pct(Math.abs(s.bear ? s.ma200 / s.close - 1 : side))}` : `${s.close.toFixed(2)}，已连续 ${s.run} 天`,
   `倍数到 ${s.flipped.toFixed(2)}，${alloc(s.flippedGoal)}`, meter(-span, span, side, [[0, s.ma200.toFixed(0)]], `QQQ 离 200 日线 ${signed(side)}`))
 const pr = c.price
-if (c.state === 0) trigger('价值100 买回另一半', `红利 ETF（510880）跌到 ${pr.buy.toFixed(2)} 附近${pr.rebuy ? `，或涨到 ${pr.rebuy.toFixed(2)}` : ''}。只看它的价格，不持有它`, `红利 ETF ${pr.now.toFixed(3)}`, '国债和货币基金换回价值100（159263）',
+if (c.state === 0) trigger('价值100 买回另一半', `红利 ETF（510880）跌到 ${pr.buy.toFixed(2)} 附近${pr.rebuy ? `，或涨到 ${pr.rebuy.toFixed(2)}` : ''}`, `红利 ETF ${pr.now.toFixed(3)}（不持有）`, '国债和货币基金换回价值100（159263）',
   pr.rebuy ? meter(pr.buy * 0.98, pr.rebuy * 1.02, pr.now, [[pr.buy, pr.buy.toFixed(2)], [pr.rebuy, pr.rebuy.toFixed(2)]], `红利 ETF 510880 现价 ${pr.now}，买回价 ${pr.buy.toFixed(2)} 和 ${pr.rebuy.toFixed(2)}`) : null)
-else trigger('价值100 卖出一半', '红利 ETF（510880）涨到位。只看它的价格，不持有它', `红利 ETF ${pr.now.toFixed(3)}`, '一半价值100（159263）换成国债和货币基金')
+else trigger('价值100 卖出一半', '红利 ETF（510880）涨到位', `红利 ETF ${pr.now.toFixed(3)}（不持有）`, '一半价值100（159263）换成国债和货币基金')
 trigger('A 股部分月底定仓', `${c.monthEnd} 收盘后重算`, `创业板离 120 日线 ${signed(c.gates[0], 0)}`, above ? '成长和价值100 重新分配' : '成长大概率仍是 0')
 
-$('weightNote').textContent = '每天收盘时各资产占账户的比例，时间范围和上面的净值图是同一个。' + (acc.invested ? '' : `回测最后一天的仓位和“现在的仓位”略有不同，因为相差不到 8 个百分点时不调仓；模拟账户是 ${D.next} 新建仓。`)
-;['change', 'account', 'because', 'triggers', 'weightNote', 'rules', 'notes'].forEach(id => tidy($(id)))
+if (!acc.invested) $('gapNote').textContent = `仓位图最后一天是回测的仓位，和“现在的仓位”略有不同，因为相差不到 8 个百分点时不调仓。`
+;['change', 'account', 'because', 'triggers', 'rules', 'notes'].forEach(id => tidy($(id)))
 
 // 图表
 const NS = 'http://www.w3.org/2000/svg', small = () => innerWidth <= 760
@@ -225,7 +228,10 @@ function pointer(g, read, dots) {
 }
 const item = (color, name, value) => el('span', [el('i', null, { style: `background:var(--${color})` }), name + ' ', el('b', value)])
 const readNav = i => $('readout').replaceChildren(el('span', view[i].d), ...LINES.map((l, k) => item(l[1], l[0], (view[i].nav[k] / base[k]).toFixed(pick < 0 ? 3 : 2))))
-const readDd = i => $('ddRead').replaceChildren(el('span', view[i].d), ...LINES.map((l, k) => item(l[1], l[0], pct(dd[i][k]))))
+// 回撤图只画 GR50 和选中的一条基准
+let versus = [1, 2, 3].includes(+store.get('gr50-versus')) ? +store.get('gr50-versus') : 1
+const readDd = i => $('ddRead').replaceChildren(el('span', view[i].d), ...[0, versus].map(k => item(LINES[k][1], LINES[k][0], pct(dd[i][k]))))
+const rivals = () => $('versus').replaceChildren(el('span', '对比'), ...[1, 2, 3].map(k => { const b = el('button', LINES[k][0], { type: 'button', 'aria-pressed': k === versus }); b.onclick = () => { versus = k; store.set('gr50-versus', String(k)); draw(); $('versus').querySelector('[aria-pressed=true]').focus({ preventScroll: true }) }; return b }))
 let TAIL = 66 // 右边留给线名
 function drawNav() {
   const H = small() ? 330 : 440, val = r => r.nav.map((v, k) => v / base[k]), all = view.flatMap(val), lo = Math.min(...all) * 0.96, hi = Math.max(...all) * 1.04
@@ -250,27 +256,37 @@ function drawNav() {
   return [g, readNav, i => LINES.map((l, k) => [y(view[i].nav[k] / base[k]), l[1]])]
 }
 function drawDd() {
-  const H = small() ? 176 : 210, lo = Math.min(...dd.flat(), -0.05), step = lo < -0.45 ? 0.2 : lo < -0.2 ? 0.1 : 0.05, y = v => 18 + v / lo * (H - 46), ticks = []
+  const H = small() ? 176 : 210, pair = [0, versus], lo = Math.min(...dd.flatMap(x => pair.map(k => x[k])), -0.05), step = lo < -0.45 ? 0.2 : lo < -0.2 ? 0.1 : 0.05, y = v => 18 + v / lo * (H - 46), ticks = []
   for (let v = 0; v >= lo; v -= step) ticks.push(+v.toFixed(2))
-  const g = frame($('ddPlot'), H, '最大回撤：' + LINES.map((l, k) => `${l[0]} ${pct(Math.min(...dd.map(x => x[k])))}`).join('，'), ticks, y, v => pct(v, 0), TAIL)
-  g.add('path', { d: path([[L, y(0)], ...view.map((r, i) => [g.x(r.d), y(dd[i][0])]), [g.W - g.R, y(0)]]) + 'Z', fill: 'var(--gr)', 'fill-opacity': 0.14 })
-  ;[3, 2, 1, 0].forEach(k => g.add('path', { d: path(view.map((r, i) => [g.x(r.d), y(dd[i][k])])), fill: 'none', stroke: `var(--${LINES[k][1]})`, 'stroke-width': k ? 1 : small() ? 1.3 : 1.7, 'stroke-opacity': k ? 0.75 : 1, 'stroke-linejoin': 'round' }))
-  return [g, readDd, i => LINES.map((l, k) => [y(dd[i][k]), l[1]])]
+  const g = frame($('ddPlot'), H, '最大回撤：' + pair.map(k => `${LINES[k][0]} ${pct(Math.min(...dd.map(x => x[k])))}`).join('，'), ticks, y, v => pct(v, 0), TAIL)
+  const line = k => path(view.map((r, i) => [g.x(r.d), y(dd[i][k])])), under = k => path([[L, y(0)], ...view.map((r, i) => [g.x(r.d), y(dd[i][k])]), [g.W - g.R, y(0)]]) + 'Z'
+  // 基准只铺浅色面，GR50 用实线，两条叠在一起也分得清
+  g.add('path', { d: under(versus), fill: `var(--${LINES[versus][1]})`, 'fill-opacity': 0.17 })
+  g.add('path', { d: line(versus), fill: 'none', stroke: `var(--${LINES[versus][1]})`, 'stroke-width': 1.1, 'stroke-opacity': 0.95, 'stroke-linejoin': 'round' })
+  g.add('path', { d: under(0), fill: 'var(--gr)', 'fill-opacity': 0.16 })
+  g.add('path', { d: line(0), fill: 'none', stroke: 'var(--gr)', 'stroke-width': small() ? 1.3 : 1.7, 'stroke-linejoin': 'round' })
+  return [g, readDd, i => pair.map(k => [y(dd[i][k]), LINES[k][1]])]
 }
+// 平时合成三块，点开看七项
+const GROUPS = [['美股', 'g-us', [0, 1]], ['A 股', 'g-cn', [2, 3, 4]], ['防守', 'g-safe', [5, 6]]]
+let detail = false
+const sets = () => detail ? FULL.map((n, i) => [n, KEYS[i], [i]]) : GROUPS
+const share = (r, ks) => ks.reduce((a, k) => a + r.w[k], 0)
+$('detail').onclick = () => { detail = !detail; draw() }
 function drawWeights() {
   const H = small() ? 290 : 330, y = v => 18 + (1 - v) * (H - 44), last = view[view.length - 1]
-  const g = frame($('weightPlot'), H, '期末仓位：' + FULL.map((n, i) => `${n} ${pct(last.w[i], 0)}`).join('，'), [0, 0.25, 0.5, 0.75, 1], y, v => pct(v, 0), 0)
+  const g = frame($('weightPlot'), H, '期末仓位：' + sets().map(([n, , ks]) => `${n} ${pct(share(last, ks), 0)}`).join('，'), [0, 0.25, 0.5, 0.75, 1], y, v => pct(v, 0), 0)
   const stair = (f, flip) => {
     const pts = []
     view.forEach((r, i) => { const a = g.x(r.d), b = i + 1 < view.length ? g.x(view[i + 1].d) : g.W - g.R; pts.push([a, y(f(r))], [b, y(f(r))]) })
     return flip ? pts.reverse() : pts
   }
-  KEYS.forEach((key, k) => {
+  sets().forEach(([, color, ks]) => {
     const upto = n => r => Math.min(1, r.w.slice(0, n).reduce((a, b) => a + b, 0))
-    g.add('path', { d: path([...stair(upto(k + 1)), ...stair(upto(k), true)]) + 'Z', fill: `var(--${key})` })
+    g.add('path', { d: path([...stair(upto(ks.at(-1) + 1)), ...stair(upto(ks[0]), true)]) + 'Z', fill: `var(--${color})` })
   })
   g.add('line', { x1: L, x2: g.W - g.R, y1: y(0.5), y2: y(0.5), stroke: 'var(--paper)', 'stroke-opacity': 0.6 })
-  return [g, i => $('weightRead').replaceChildren(el('span', view[i].d), ...FULL.map((n, k) => item(KEYS[k], n, pct(view[i].w[k], 0))))]
+  return [g, i => $('weightRead').replaceChildren(el('span', view[i].d), ...sets().map(([n, color, ks]) => item(color, n, pct(share(view[i], ks), 0))))]
 }
 function drawLever() {
   const H = 184, y = v => 18 + (1 - v / 2) * (H - 44)
@@ -286,7 +302,8 @@ function draw() {
   dd = view.map(r => r.nav.map((v, k) => v / (top[k] = Math.max(top[k], v)) - 1))
   $('since').textContent = pick < 0 ? '看全部' : '只看上线后'
   width = $('navPlot').clientWidth; L = small() ? 36 : 44; TAIL = small() ? 58 : 66
-  matrix(); ranges(); score(); names(); scrub(drawNav(), drawDd()); scrub(drawWeights(), drawLever())
+  $('detail').textContent = detail ? '合成三块' : '看七项'; $('weightRead').className = detail ? 'readout many' : 'readout'
+  matrix(); ranges(); rivals(); score(); names(); scrub(drawNav(), drawDd()); scrub(drawWeights(), drawLever())
 }
 draw()
 addEventListener('resize', () => { if ($('navPlot').clientWidth !== width) draw() })
@@ -295,7 +312,7 @@ addEventListener('resize', () => { if ($('navPlot').clientWidth !== width) draw(
 const heat = (v, full, text) => el('td', text, { style: `background:rgba(var(--${v >= 0 ? 'up' : 'down'}),${(Math.min(1, Math.abs(v) / full) * 0.42).toFixed(3)})` })
 $('yearTable').replaceChildren(el('caption', el('span', '比较基准')), row(['', ...LINES.map(l => l[0])], 'th'), ...D.years.slice().reverse().map(y => el('tr', [el('td', y[0]), ...y.slice(1).map(v => heat(v, 0.4, signed(v)))])))
 const beat = k => D.years.filter(y => y[1] > y[k]).length
-$('wins').textContent = `${D.years.length} 个年份里，GR50 跑赢中证红利 ${beat(2)} 年、沪深300 ${beat(3)} 年、标普500 ${beat(4)} 年。2014 年从 1 月 15 日起算${D.asof.slice(5) < '12-31' ? `，${D.asof.slice(0, 4)} 年到 ${D.asof.slice(5)}` : ''}。`
+$('wins').textContent = `${D.years.length} 年里，GR50 跑赢中证红利 ${beat(2)} 年、沪深300 ${beat(3)} 年、标普500 ${beat(4)} 年。`
 tidy($('wins'))
 const ends = {}
 rows.forEach(r => { ends[r.d.slice(0, 7)] = r.nav[0] })
@@ -305,6 +322,8 @@ Object.entries(ends).forEach(([m, v]) => { (months[m.slice(0, 4)] ||= [])[+m.sli
 $('monthTable').replaceChildren(el('caption', '单位是百分比，红涨绿跌'), row(['', ...Array.from({ length: 12 }, (_, i) => i + 1), '全年'], 'th'), ...D.years.slice().reverse().map(([y, v]) => el('tr', [el('td', y), ...Array.from({ length: 12 }, (_, i) => { const x = months[y][i]; return x == null ? el('td', '') : heat(x, 0.12, num(Math.round(x * 100) || 0, 0)) }), heat(v, 0.4, num(Math.round(v * 100), 0))])))
 
 // 调仓记录：调整前后整个账户的比例
+const SAY = [['红利信号涨到位，卖出', '红利 ETF 涨到位，卖出一半价值100'], ['红利信号跌到位，买入', '红利 ETF 跌到位，买回一半价值100'], ['红利信号卖后又涨 10%，认错买回', '红利 ETF 卖后又涨 10%，买回一半价值100'], ['红利信号从高点回落 10%，卖出', '红利 ETF 从高点回落 10%，卖出一半价值100']]
+const say = text => SAY.reduce((a, [from, to]) => a.replace(from, to), text)
 const index = new Map(rows.map((r, i) => [r.d, i]))
 const bar = w => el('div', w.map((v, i) => v >= 0.003 ? el('i', null, { style: `flex:${v};background:var(--${KEYS[i]})` }) : '').filter(Boolean))
 const brief = w => [['纳指', w[0]], ['标普', w[1]], ['成长', w[2] + w[3]], ['价值100', w[4]], ['防守', w[5] + w[6]]].map(([n, v]) => `${n} ${Math.round(v * 100)}`).join('，')
@@ -317,14 +336,14 @@ function records() {
   $('log').replaceChildren(...logs.slice(0, open ? logs.length : FEW).map(([d, list], n, all) => {
     const i = index.get(d), after = rows[i].w, before = d > D.base && i === live + 1 ? null : i ? rows[i - 1].w : null
     const lever = list.find(x => x[5])
-    const why = list.map(x => `${x[1]}：${x[2]}`).join('；') + (lever && lever[5][0] !== lever[5][1] ? `，倍数从 ${lever[5][0].toFixed(2)} ${lever[5][1] > lever[5][0] ? '升' : '降'}到 ${lever[5][1].toFixed(2)}` : '')
+    const why = list.map(x => `${x[1]}：${say(x[2])}`).join('；') + (lever && lever[5][0] !== lever[5][1] ? `，倍数从 ${lever[5][0].toFixed(2)} ${lever[5][1] > lever[5][0] ? '升' : '降'}到 ${lever[5][1].toFixed(2)}` : '')
     const bars = el('div', [...(before ? [el('span', '前'), bar(before)] : []), el('span', '后'), bar(after)], { class: 'bars', role: 'img', 'aria-label': (before ? `调整前 ${brief(before)}；` : '') + `调整后 ${brief(after)}` })
     return el('li', [el('time', d, { datetime: d }), el('p', [why, el('span', `调后 ${brief(after)}`)]), bars], open && (!n || all[n - 1][0].slice(0, 4) !== d.slice(0, 4)) ? { 'data-year': d.slice(0, 4) + ' 年' } : {})
   }))
   tidy($('log'))
   $('more').textContent = open ? `只看最近 ${FEW} 天` : `显示全部 ${logs.length} 天`
 }
-$('tradeNote').textContent = `一共 ${logs.length} 天有调整，平均每年约 ${Math.round(logs.length / ((time(D.asof) - time(rows[0].d)) / 864e5 / 365.25))} 天。数字是占账户的百分比，${D.base} 及以前是回测。`
+$('tradeNote').textContent = `平均每年约 ${Math.round(logs.length / ((time(D.asof) - time(rows[0].d)) / 864e5 / 365.25))} 天有调整。${D.base} 及以前是回测。`
 tidy($('tradeNote'))
 $('more').onclick = () => { open = !open; records(); if (!open) $('ledger').scrollIntoView() }
 records()
