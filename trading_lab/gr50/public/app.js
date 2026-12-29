@@ -84,7 +84,7 @@ function score() {
 if (rows.length - live > 5) { $('since').hidden = false; $('since').onclick = () => { pick = pick < 0 ? 0 : -1; draw() } }
 $('account').textContent = acc.invested
   ? `模拟账户从 ${D.base} 起累计 ${signed(acc.nav - 1, 2)}，同期中证红利 ${signed(acc.div - 1, 2)}，沪深300 ${signed(acc.csi - 1, 2)}，标普500 ${signed(acc.spx - 1, 2)}。`
-  : `模拟账户从 ${D.next} 开始记录。`
+  : `${D.next} 是正式运行第一天。`
 const age = (Date.now() - Date.parse(D.asof + 'T08:00:00Z')) / 864e5
 $('account').prepend(D.asof === D.usAsof ? `A 股、美股都到 ${D.asof} 收盘。` : `A 股到 ${D.asof} 收盘，美股到 ${D.usAsof}。`)
 if (age > 5) $('account').after(el('p', `已有 ${Math.floor(age)} 天没有更新，遇长假属正常。`, { class: 'warn' }))
@@ -162,9 +162,7 @@ if (c.state === 0) trigger('价值100 买回另一半', `红利 ETF（510880）�
 else trigger('价值100 卖出一半', '红利 ETF（510880）涨到位', `红利 ETF ${pr.now.toFixed(3)}（不持有）`, '一半价值100（159263）换成国债和货币基金')
 trigger('A 股部分月底定仓', `${c.monthEnd} 收盘后重算`, `创业板离 120 日线 ${signed(c.gates[0], 0)}`, above ? '成长和价值100 重新分配' : '成长大概率仍是 0')
 
-// 模拟账户还没买入时，图里是回测账户，和“现在的仓位”不是同一个账户，要说清楚
-const past = rows[rows.length - 1].w, held = past[0] + past[1]
-if (!acc.invested) $('weightNote').textContent = `图里是回测账户，现在美股 ${pct(held, 0)}，离目标 ${pct(us, 0)} 不到 8 个百分点，所以没调。上面“现在的仓位”是 ${D.next} 开始的新账户，直接按 ${pct(us, 0)}。`
+if (!acc.invested) $('weightNote').textContent = `${D.next} 正式运行，从美国 ${pct(us, 0)}、中国 ${pct(1 - us, 0)} 起步，以后按规则调。之前是回测。`
 ;['change', 'account', 'because', 'triggers', 'weightNote', 'rules', 'notes'].forEach(id => tidy($(id)))
 
 // 图表
@@ -218,7 +216,7 @@ function pointer(g, read, dots) {
       ;[halo, mark].forEach(n => { n.setAttribute('x1', xs[i]); n.setAttribute('x2', xs[i]) })
       if (dots) dots(i).forEach(([cy], k) => { points[k].setAttribute('cx', xs[i]); points[k].setAttribute('cy', cy) })
     }
-    read(i < 0 ? view.length - 1 : i)
+    read(i < 0 ? view.length - 1 : i, i < 0)
   }
   show.find = e => {
     const box = g.svg.getBoundingClientRect(), px = (e.clientX - box.left) / box.width * g.W
@@ -273,11 +271,13 @@ function drawDd() {
 const GROUPS = [['美股', 'g-us', [0, 1]], ['A 股', 'g-cn', [2, 3, 4]], ['防守', 'g-safe', [5, 6]]]
 let detail = false
 const sets = () => detail ? FULL.map((n, i) => [n, KEYS[i], [i]]) : GROUPS
+// 没有滑动时，读数写下一个交易日的仓位和倍数，和“现在的仓位”一致
+const ahead = { d: D.next, w: goal, x: s.lever }
 const share = (r, ks) => ks.reduce((a, k) => a + r.w[k], 0)
 $('detail').onclick = () => { detail = !detail; draw() }
 function drawWeights() {
-  const H = small() ? 290 : 330, y = v => 18 + (1 - v) * (H - 44), last = view[view.length - 1]
-  const g = frame($('weightPlot'), H, '期末仓位：' + sets().map(([n, , ks]) => `${n} ${pct(share(last, ks), 0)}`).join('，'), [0, 0.25, 0.5, 0.75, 1], y, v => pct(v, 0), 0)
+  const H = small() ? 290 : 330, y = v => 18 + (1 - v) * (H - 44), last = ahead, tail = acc.invested ? 0 : 14
+  const g = frame($('weightPlot'), H, `${D.next} 的仓位：` + sets().map(([n, , ks]) => `${n} ${pct(share(last, ks), 0)}`).join('，'), [0, 0.25, 0.5, 0.75, 1], y, v => pct(v, 0), tail)
   const stair = (f, flip) => {
     const pts = []
     view.forEach((r, i) => { const a = g.x(r.d), b = i + 1 < view.length ? g.x(view[i + 1].d) : g.W - g.R; pts.push([a, y(f(r))], [b, y(f(r))]) })
@@ -286,16 +286,18 @@ function drawWeights() {
   sets().forEach(([, color, ks]) => {
     const upto = n => r => Math.min(1, r.w.slice(0, n).reduce((a, b) => a + b, 0))
     g.add('path', { d: path([...stair(upto(ks.at(-1) + 1)), ...stair(upto(ks[0]), true)]) + 'Z', fill: `var(--${color})` })
+    // 正式运行第一天的仓位，单独画在最右边
+    if (tail) g.add('rect', { x: g.W - tail + 3, width: tail - 3, y: y(upto(ks.at(-1) + 1)(ahead)), height: y(upto(ks[0])(ahead)) - y(upto(ks.at(-1) + 1)(ahead)), fill: `var(--${color})` })
   })
   g.add('line', { x1: L, x2: g.W - g.R, y1: y(0.5), y2: y(0.5), stroke: 'var(--paper)', 'stroke-opacity': 0.6 })
-  return [g, i => $('weightRead').replaceChildren(el('span', view[i].d), ...sets().map(([n, color, ks]) => item(color, n, pct(share(view[i], ks), 0))))]
+  return [g, (i, rest) => { const r = rest ? ahead : view[i]; $('weightRead').replaceChildren(el('span', r.d), ...sets().map(([n, color, ks]) => item(color, n, pct(share(r, ks), 0)))) }]
 }
 function drawLever() {
   const H = 184, y = v => 18 + (1 - v / 2) * (H - 44)
-  const g = frame($('leverPlot'), H, `UR30 倍数，最新 ${s.lever.toFixed(2)}`, [0, 0.5, 1, 1.5, 2], y, v => v, 0)
+  const g = frame($('leverPlot'), H, `UR30 倍数，最新 ${s.lever.toFixed(2)}`, [0, 0.5, 1, 1.5, 2], y, v => v, acc.invested ? 0 : 14)
   g.add('line', { x1: L, x2: g.W - g.R, y1: y(1), y2: y(1), stroke: 'var(--warn)', 'stroke-dasharray': '4 4' })
   g.add('path', { d: path(view.map(r => [g.x(r.d), y(r.x)])), fill: 'none', stroke: 'var(--gr)', 'stroke-width': 1.8, 'stroke-linejoin': 'round' })
-  return [g, i => $('leverRead').replaceChildren(el('span', view[i].d), el('span', ['倍数 ', el('b', view[i].x.toFixed(2))]), ...(i === view.length - 1 ? [el('span', [`${D.next} 用 `, el('b', s.lever.toFixed(2))])] : []))]
+  return [g, (i, rest) => { const r = rest ? ahead : view[i]; $('leverRead').replaceChildren(el('span', r.d), el('span', ['倍数 ', el('b', r.x.toFixed(2))])) }]
 }
 let width = 0
 function draw() {
