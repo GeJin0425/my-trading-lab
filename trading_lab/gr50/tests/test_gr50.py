@@ -104,6 +104,17 @@ class Feed(unittest.TestCase):
         self.assertAlmostEqual(new["val"], base["val"] * 1.1)
         self.assertAlmostEqual(new["spx"], base["spx"] * 1.1)
 
+    def test_missing_us_bar_is_filled_from_the_quote(self):
+        px = pd.DataFrame(dict(QQQ=[680.], SPY=[740.]), pd.to_datetime(["2026-12-24"]))
+        at = lambda text: pd.Timestamp(text, tz="America/New_York")  # noqa: E731
+        quote = lambda text, spy=738.: dict(QQQ=(at(text), 678.), SPY=(at(text), spy))  # noqa: E731
+        done = live.complete(px, quote("2026-12-28 16:00"), at("2026-12-28 20:00"))
+        self.assertEqual((str(done.index[-1].date()), done["QQQ"].iloc[-1], done["SPY"].iloc[-1]), ("2026-12-28", 678, 738))
+        self.assertEqual(len(live.complete(px, quote("2026-12-28 11:00"), at("2026-12-28 11:00"))), 1)
+        self.assertEqual(len(live.complete(px, quote("2026-12-24 13:00"), at("2026-12-27 12:00"))), 1)
+        with self.assertRaises(SystemExit):
+            live.complete(px, quote("2026-12-28 16:00", 74.), at("2026-12-28 20:00"))
+
     def test_published_curve_is_daily(self):
         text = (S.ROOT / "public" / "data.js").read_text(encoding="utf-8")
         shown = [r[0] for r in json.loads(text[len("window.GR50="):-2])["days"]]

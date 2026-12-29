@@ -54,6 +54,33 @@ def closes(code, start, adjust=""):
     fail(f"{code} 行情取不到：{error}")
 
 
+def last_quote(ticker):
+    """最近一次常规交易的时间和价格。日线还没出来时，报价里已经有收盘价。"""
+    import yfinance as yf
+    t = yf.Ticker(ticker)
+    t.history(period="5d")
+    meta = t.history_metadata
+    at = meta["regularMarketTime"]  # 有的版本给秒数，有的给时间
+    at = at if isinstance(at, pd.Timestamp) else pd.Timestamp(at, unit="s", tz="UTC")
+    return at.tz_convert("America/New_York"), float(meta["regularMarketPrice"])
+
+
+def complete(px, quotes, now):
+    """Yahoo 晚上会把当天的日线临时清空。用收盘报价补上，补不了就报错，不能悄悄退回前一天。"""
+    days = {t.date() for t, _ in quotes.values()}
+    if len(days) != 1:
+        fail("QQQ 和 SPY 的最新报价不是同一天")
+    day = pd.Timestamp(days.pop())
+    if day <= px.index[-1]:
+        return px
+    if day.date() == now.date() and (now.hour, now.minute) < (16, 15):
+        return px  # 还没收盘
+    for name, (_, price) in quotes.items():
+        if not 0.8 <= price / px[name].iloc[-1] <= 1.2:
+            fail(f"{name} 收盘报价异常")
+    return pd.concat([px, pd.DataFrame({k: [v[1]] for k, v in quotes.items()}, index=[day])[list(px.columns)]])
+
+
 def us_market():
     """QQQ、SPY 的复权收盘和美元兑人民币，只留已经收盘的交易日。"""
     import yfinance as yf
@@ -66,6 +93,7 @@ def us_market():
     now = datetime.now(ZoneInfo("America/New_York"))
     if px.index[-1].date() == now.date() and (now.hour, now.minute) < (16, 15):
         px = px.iloc[:-1]
+    px = complete(px, {t: last_quote(t) for t in px.columns}, now)
     if px.index.max() > fx.index.max() + pd.Timedelta(days=5):
         fail("汇率过旧")
     px["fx"] = fx.reindex(fx.index.union(px.index)).ffill().reindex(px.index)
