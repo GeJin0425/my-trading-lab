@@ -57,7 +57,7 @@ const key = k => el('span', null, k < 3 ? { class: 'key', style: `background:var
 const calm = matchMedia('(prefers-reduced-motion: reduce)')
 let shownRate = null, rolling = 0
 function roll(to) { // 换时间范围时，大数字滚过去
-  const write = v => $('hero').replaceChildren(num(v, 1), el('small', '%')), from = shownRate, start = performance.now()
+  const write = v => { const text = num(v, 1); $('hero').className = text.length > 4 ? 'hero long' : 'hero'; $('hero').replaceChildren(text, el('small', '%')) }, from = shownRate, start = performance.now()
   cancelAnimationFrame(rolling); shownRate = to
   if (from == null || calm.matches) return write(to)
   const tick = t => { const p = Math.min(1, (t - start) / 420), e = 1 - (1 - p) ** 3; write(from + (to - from) * e); if (p < 1) rolling = requestAnimationFrame(tick) }
@@ -78,18 +78,20 @@ function lead() {
 
 // 现在的仓位
 const s = live.signal, hold = a => live.holding[a] || 0, now = live.days[live.days.length - 1]
-const core = ['QQQM', 'QLD', 'SGOV', 'GLDM', 'VGIT'].reduce((sum, a) => sum + hold(a), 0), nq = hold('QQQM') + hold('QLD')
+const core = ['QQQM', 'QLD', 'SGOV', 'GLDM', 'VGIT'].reduce((sum, a) => sum + hold(a), 0)
 const age = (Date.now() - Date.parse(live.asof + 'T21:00:00Z')) / 864e5
 $('account').textContent = `截至 ${live.asof} 收盘。模拟账户从 ${live.start} 起 ${signed(now[1] - 1, 2)}，同期 QQQ ${signed(now[2] - 1, 2)}。`
 if (age > 5) $('account').after(el('p', `已有 ${Math.floor(age)} 天没有更新，遇长假属正常。`, { class: 'warn' }))
 const stock = w => w[1] + 2 * w[0] + w[2] + 0.9 * w[4]
-$('exposure').textContent = `折算成股票仓位是 ${pct(stock(now.slice(5, 11)), 0)}，历史最高到过 ${pct(extent(rows.map(r => stock(r.w)))[1], 0)}。`
-const legs = [['纳指', nq], ['伯克希尔', hold('BRK-B')], ['闲置资金', hold('SGOV') + hold('GLDM') + hold('VGIT')], ['GDE 和 DBMF', hold('GDE') + hold('DBMF')]].filter(x => x[1] >= 0.0005)
-$('lands').style.gridTemplateColumns = legs.map(x => `minmax(116px, ${(x[1] * 100).toFixed(2)}fr)`).join(' ')
-$('lands').append(...legs.map(([name, v]) => el('p', [name, el('b', pct(v))])))
+$('stockNow').textContent = pct(stock(now.slice(5, 11)), 0)
+$('stockTop').textContent = pct(extent(rows.map(r => stock(r.w)))[1], 0)
+$('exposure').textContent = '股票仓位把 2 倍的 QLD 按两倍算，超过 100% 就是用了杠杆。'
 // QLD 是主要工具，没拿也写出 0；黄金和中期国债只在拿着时列出，平时用一句话交代
 const used = a => hold(a) >= 0.0005 || live.target[a] >= 0.0005, shown = Object.keys(ASSET).filter(a => a === 'QLD' || used(a)), spare = ['GLDM', 'VGIT'].filter(a => !used(a))
-shown.forEach(a => { if (hold(a) >= 0.0005) $('split').append(el('i', null, { style: `flex:${hold(a)};background:var(--${ASSET[a][2]})` })) })
+const BAND = { QQQM: '纳指', QLD: '2 倍纳指', 'BRK-B': '伯克希尔', SGOV: '短债', GLDM: '黄金', VGIT: '中期债' }
+shown.forEach(a => { if (hold(a) >= 0.0005) $('split').append(el('i', el('span', [(BAND[a] || a) + ' ', el('b', pct(hold(a), 0))]), { class: ASSET[a][2], style: `flex:${hold(a)} 0 0;background:var(--${ASSET[a][2]})` })) })
+// 色块够宽才写名字
+const names = () => $('split').querySelectorAll('span').forEach(x => { x.style.visibility = x.offsetLeft + x.offsetWidth + 1 > x.parentNode.clientWidth ? 'hidden' : '' })
 if (spare.length) $('holdings').after(el('p', `闲置资金有时会换一部分到 ${spare.map(a => `${a}（${ASSET[a][1]}）`).join('或 ')}，现在是 0。`, { class: 'note' }))
 $('split').setAttribute('aria-label', '仓位：' + shown.map(a => `${ASSET[a][0]} ${pct(hold(a))}`).join('，'))
 $('holdings').replaceChildren(row(['', '现在', '最新信号'], 'th'), ...shown.map(a => { const line = row([[el('span', null, { class: 'dot', style: `background:var(--${ASSET[a][2]})` }), ASSET[a][0], el('small', ASSET[a][1])], pct(hold(a)), pct(live.target[a] || 0)]); if (!used(a)) line.className = 'zero'; return line }))
@@ -140,7 +142,7 @@ function frame(node, H, label, ticks, y, fmt, R = 8) {
 function scrub(...plots) {
   const all = plots.map(([g, read]) => {
     const mark = g.add('line', { y1: 4, y2: g.H - 20, stroke: 'var(--ink)', visibility: 'hidden' })
-    const dots = (g.dots || []).map(([color]) => g.add('circle', { r: 4.5, fill: `var(--${color})`, stroke: 'var(--navy)', 'stroke-width': 2, visibility: 'hidden' }))
+    const dots = (g.dots || []).map(([color]) => g.add('circle', { r: 4.5, fill: `var(--${color})`, stroke: 'var(--paper)', 'stroke-width': 2, visibility: 'hidden' }))
     const show = i => {
       const on = i < 0 ? 'hidden' : 'visible'
       mark.setAttribute('visibility', on)
@@ -181,14 +183,14 @@ function drawDd() {
   const H = wide() ? 220 : 170, lo = Math.min(extent(dd.flat())[0], -0.05) * 1.04, step = lo < -0.45 ? 0.2 : lo < -0.2 ? 0.1 : 0.05, y = v => 8 + v / lo * (H - 34), ticks = []
   for (let v = 0; v >= lo; v -= step) ticks.push(+v.toFixed(2))
   const g = frame($('ddPlot'), H, '离最高点的跌幅', ticks, y, v => pct(v, 0), TAIL)
-  g.add('path', { d: path([[L, y(0)], ...view.map((r, i) => [g.x(r.t), y(dd[i][0])]), [g.W - g.R, y(0)]]) + 'Z', fill: 'var(--ur)', 'fill-opacity': 0.3 })
+  g.add('path', { d: path([[L, y(0)], ...view.map((r, i) => [g.x(r.t), y(dd[i][0])]), [g.W - g.R, y(0)]]) + 'Z', fill: 'var(--ur)', 'fill-opacity': 0.16 })
   ;[2, 1, 0].forEach(k => g.add('path', { d: path(view.map((r, i) => [g.x(r.t), y(dd[i][k])])), fill: 'none', stroke: `var(--${LINES[k][1]})`, 'stroke-width': k ? 1 : 1.15, 'stroke-opacity': k === 2 ? 0.7 : 1, 'stroke-linejoin': 'round' }))
   // 标出 UR30 和 QQQ 各自跌得最深的那一天
   ;[0, 1].forEach(k => {
     let at = 0
     dd.forEach((v, i) => { if (v[k] < dd[at][k]) at = i })
     const x = g.x(view[at].t), left = x > g.W - g.R - 150
-    g.add('circle', { cx: x, cy: y(dd[at][k]), r: 3.5, fill: `var(--${LINES[k][1]})`, stroke: 'var(--navy)', 'stroke-width': 1.5 })
+    g.add('circle', { cx: x, cy: y(dd[at][k]), r: 3.5, fill: `var(--${LINES[k][1]})`, stroke: 'var(--paper)', 'stroke-width': 1.5 })
     g.add('text', { x: x + (left ? -9 : 9), y: y(dd[at][k]) + 5, class: 'peak', 'text-anchor': left ? 'end' : 'start' }, `${LINES[k][0]} ${pct(dd[at][k])}`)
   })
   g.dots = LINES.map((l, k) => [l[1], i => y(dd[i][k])])
@@ -221,13 +223,18 @@ function drawSides(id, field, ticks, scale, colors, fmt, read, limit) {
   if (limit) g.add('line', { x1: L, x2: g.W - g.R, y1: y(limit), y2: y(limit), stroke: 'var(--ink)', 'stroke-dasharray': '5 4' })
   return g
 }
+// 手机上月度表、信号图、规则和说明先收起，电脑上一直展开
+const phone = matchMedia('(max-width:760px)'), folds = document.querySelectorAll('details')
+const fold = () => folds.forEach(d => { d.open = !phone.matches })
+fold(); phone.addEventListener('change', fold)
+$('signalFold').addEventListener('toggle', () => { if ($('signalFold').open) draw() })
 let width = 0
 function draw() {
   view = rows.slice(RANGES[pick][1]); base = view[0].nav
   const top = base.slice()
   dd = view.map(r => r.nav.map((v, k) => v / (top[k] = Math.max(top[k], v)) - 1))
   width = $('navPlot').clientWidth
-  lead(); scrub(drawNav(), drawDd()); scrub(drawWeights())
+  lead(); names(); scrub(drawNav(), drawDd()); scrub(drawWeights())
   const rate = drawSides('ratePlot', 'spread', [-2, -1, 0, 1, 2], v => v, ['brk', 'nq'], v => num(v, 0), '利差', 0.5)
   const dear = drawSides('gapPlot', 'gap', [-0.5, -0.25, 0, 0.5, 1, 2], v => Math.log(1 + v), ['nq', 'brk'], v => signed(v, 0), '相对伯克希尔的贵贱')
   scrub([rate, i => $('rateRead').replaceChildren(el('span', view[i].d), el('span', ['利差 ', el('b', num(view[i].spread, 2))]))],
@@ -256,6 +263,16 @@ calendar()
 const points = v => (v < 0 ? '−' : '+') + Math.abs(v * 100).toFixed(1)
 $('log').append(...(live.trades.length ? live.trades.slice().reverse().map(t => el('li', [el('time', t.date), el('span', t.reason), el('span', Object.entries(t.moves).map(([a, v]) => `${ASSET[a][0]} ${points(v)}`).join('，'))])) : [el('li', '还没有建仓')]))
 
-const root = document.documentElement, label = () => ($('theme').textContent = root.dataset.theme === 'dark' ? '浅色' : '深色')
+const root = document.documentElement, label = () => { document.querySelector('meta[name=theme-color]').content = getComputedStyle(root).getPropertyValue('--navy').trim(); $('theme').textContent = root.dataset.theme === 'dark' ? '浅色' : '深色' }
 label()
 $('theme').onclick = () => { root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark'; label(); try { localStorage.setItem('ur30-theme', root.dataset.theme) } catch { /* 隐私模式 */ } }
+
+// 顶栏标出正在看的分区
+const parts = [...document.querySelectorAll('.parts a')].map(a => [a, document.querySelector(a.hash)])
+const spy = () => {
+  const end = innerHeight + scrollY >= root.scrollHeight - 2, at = end ? parts.at(-1) : parts.map(p => [p, p[1].getBoundingClientRect().top]).filter(q => q[1] < 160).sort((a, b) => a[1] - b[1]).at(-1)?.[0]
+  $('bar').classList.toggle('stuck', scrollY > 4)
+  parts.forEach(p => p === at ? p[0].setAttribute('aria-current', 'true') : p[0].removeAttribute('aria-current'))
+}
+addEventListener('scroll', spy, { passive: true })
+spy()

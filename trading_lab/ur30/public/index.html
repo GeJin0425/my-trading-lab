@@ -4,6 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>UR30 · 美国轮动 30</title>
+<meta name="theme-color" content="#0a2a5e" />
 <meta name="description" content="UR30 1.1 看板：年化收益、最大回撤、当前仓位、触发条件和每月收益。历史为回测，不连接券商。" />
 <link rel="icon" href="mark.svg" type="image/svg+xml" />
 <link rel="stylesheet" href="style.css" />
@@ -12,14 +13,16 @@
 <script defer src="app.js"></script>
 </head>
 <body>
+<div class="field bar" id="bar">
+  <div class="wrap top">
+    <p class="brand"><b>UR30</b> 美国轮动</p>
+    <nav class="parts" aria-label="本页分区"><a href="#curve">净值</a><a href="#held">仓位</a><a href="#next">触发</a><a href="#returns">收益</a><a href="#signals">信号</a><a href="#rules">规则</a></nav>
+    <nav aria-label="其他看板和显示"><a href="../">CR18</a><a href="../gr50/">GR50</a><button id="theme" type="button"></button></nav>
+  </div>
+</div>
 <header class="field" id="top">
   <svg class="engraving" viewBox="-500 -500 1000 1000" aria-hidden="true"><g id="lace"></g></svg>
   <div class="wrap">
-    <div class="top">
-      <p class="brand"><b>UR30</b> 美国轮动</p>
-      <nav class="parts" aria-label="本页分区"><a href="#holding">仓位</a><a href="#next">触发</a><a href="#returns">收益</a><a href="#signals">信号</a><a href="#rules">规则</a></nav>
-      <nav aria-label="其他看板和显示"><a href="../">CR18</a><a href="../gr50/">GR50</a><button id="theme" type="button"></button></nav>
-    </div>
     <noscript>请启用 JavaScript 以加载数据。</noscript>
     <div class="lead">
       <div>
@@ -29,6 +32,14 @@
       </div>
       <table class="matrix" id="matrix"></table>
     </div>
+  </div>
+</header>
+<main id="holding">
+  <div class="split" id="split" role="img"></div>
+  <div class="wrap">
+  <div class="lands"><p>股票仓位 <b id="stockNow"></b></p><p>历史最高 <b id="stockTop"></b></p></div>
+  <section class="wide" id="curve">
+    <div>
     <div class="chartHead"><h2>投入 1 美元，变成多少</h2><p class="readout" id="readout"></p></div>
     <div class="plot" id="navPlot"></div>
     <div class="chartHead low"><h2>离最高点跌了多少</h2><p class="readout" id="ddRead"></p></div>
@@ -37,14 +48,12 @@
       <p class="note" id="period"></p>
       <table id="stats"></table>
     </div>
-  </div>
-</header>
-<main class="wrap">
-  <section id="holding">
+    </div>
+  </section>
+
+  <section id="held">
     <div class="side"><h2>现在的仓位</h2><p class="note" id="account"></p><p class="note" id="exposure"></p></div>
     <div>
-      <div class="lands" id="lands"></div>
-      <div class="split" id="split" role="img"></div>
       <div class="pair">
         <div><table id="holdings"></table></div>
         <div class="formulas" id="formulas"></div>
@@ -62,7 +71,7 @@
     <div>
       <div class="pair returns">
         <table class="heat" id="yearTable"></table>
-        <div><table class="heat months" id="monthTable"></table><p class="note">UR30 每月收益，单位是百分比。</p></div>
+        <details><summary>UR30 每个月</summary><table class="heat months" id="monthTable"></table><p class="note">UR30 每月收益，单位是百分比。</p></details>
       </div>
       <button class="more" id="more" type="button"></button>
     </div>
@@ -78,6 +87,7 @@
 
   <section class="wide" id="signals">
     <div class="side"><h2>两个信号</h2></div>
+    <details id="signalFold"><summary>利率和贵不贵</summary>
     <div class="pair">
       <div>
         <h3>利率：2 年期国债减联邦基金利率</h3>
@@ -92,6 +102,7 @@
         <div class="plot" id="gapPlot"></div>
       </div>
     </div>
+    </details>
   </section>
 
   <section id="ledger">
@@ -101,30 +112,36 @@
 
   <section id="rules">
     <div class="side"><h2>规则</h2></div>
-    <div>
+    <details><summary>五条规则</summary>
       <ol>
-        <li><b>纳指拿几倍。</b>倍数 = 36% ÷ QQQ 的 20 日年化波动，最高 2。利差从 0 升到 1 个百分点，倍数逐步打到 7 折。QQQ 连续 3 天收在 200 日线下方再减半，连续 3 天收回后恢复。</li>
-        <li><b>伯克希尔拿多少。</b>QQQ ÷ 伯克希尔，在过去 3 到 7 年的五个窗口里各看一次分位，平均成 0 到 1 的评分，再乘 40%。利率偏紧乘 1.5，不紧乘 0.5，最多 40%。</li>
-        <li><b>什么算偏紧。</b>利差超过 0.5 个百分点，或联邦基金利率一年内上升超过 0.25 个百分点。</li>
-        <li><b>固定部分。</b>GDE（美股加黄金）和 DBMF（管理期货）各 10%。</li>
-        <li><b>什么时候动。</b>收盘算信号，下一个交易日收盘成交。倍数偏离两成以上就调，其余每月首个交易日检查。</li>
+        <li><b>纳指拿几倍</b><p>倍数 = 36% ÷ QQQ 的 20 日年化波动，最高 2。利差从 0 升到 1 个百分点，倍数逐步打到 7 折。QQQ 连续 3 天收在 200 日线下方再减半，连续 3 天收回后恢复。</p></li>
+        <li><b>伯克希尔拿多少</b><p>QQQ ÷ 伯克希尔，在过去 3 到 7 年的五个窗口里各看一次分位，平均成 0 到 1 的评分，再乘 40%。利率偏紧乘 1.5，不紧乘 0.5，最多 40%。</p></li>
+        <li><b>什么算偏紧</b><p>利差超过 0.5 个百分点，或联邦基金利率一年内上升超过 0.25 个百分点。</p></li>
+        <li><b>固定部分</b><p>GDE（美股加黄金）和 DBMF（管理期货）各 10%。</p></li>
+        <li><b>什么时候动</b><p>收盘算信号，下一个交易日收盘成交。倍数偏离两成以上就调，其余每月首个交易日检查。</p></li>
       </ol>
-      <h3>看数字前要知道</h3>
-      <ul>
-        <li>2026-12-24 及以前是回测，规则是反复比较后选的，实际效果应打折。之后是从现金起步的模拟账户，净值接在回测后面画。</li>
-        <li>回测起点接近互联网泡沫的顶部，QQQ 的长期数字因此特别难看。近 10 年的对比更有参考价值。</li>
-        <li>急跌时它不比 QQQ 安全。波动低的时候会加杠杆，2020 年 2 到 3 月两者跌得差不多。</li>
-        <li>收益含分红和 0.05% 单边成本，未计税。QLD、GDE、DBMF 上市前用替代数据，DBMF 的替代最粗糙。</li>
-        <li>1.0 版不看利率，2026-12-28 被 1.1 取代，数字留着作对照。</li>
-        <li>不连接券商，不自动下单，不构成投资建议。</li>
-      </ul>
       <p class="manual"><a href="https://github.com/GeJin0425/my-trading-lab/blob/master/trading_lab/ur30/docs/strategy.md">完整策略手册</a></p>
-    </div>
+    </details>
   </section>
+  </div>
 </main>
 <footer class="field foot">
   <svg class="engraving" viewBox="-500 -500 1000 1000" aria-hidden="true"><use href="#lace" /></svg>
   <div class="wrap">
+    <h2>看数字前要知道</h2>
+    <p class="lede">2026-12-24 及以前都是回测，实际效果要打折看。不构成投资建议。</p>
+    <details><summary>逐条说明</summary>
+    <ul>
+      <li><b>历史是回测</b><p>2026-12-24 及以前是回测，规则是反复比较后选的，实际效果应打折。之后是从现金起步的模拟账户，净值接在回测后面画。</p></li>
+      <li><b>起点对 QQQ 不利</b><p>回测起点接近互联网泡沫的顶部，QQQ 的长期数字因此特别难看。近 10 年的对比更有参考价值。</p></li>
+      <li><b>急跌时不更安全</b><p>急跌时它不比 QQQ 安全。波动低的时候会加杠杆，2020 年 2 到 3 月两者跌得差不多。</p></li>
+      <li><b>成本和替代数据</b><p>收益含分红和 0.05% 单边成本，未计税。QLD、GDE、DBMF 上市前用替代数据，DBMF 的替代最粗糙。</p></li>
+      <li><b>1.0 版只作对照</b><p>1.0 版不看利率，2026-12-28 被 1.1 取代，数字留着作对照。</p></li>
+      <li><b>只是模拟</b><p>不连接券商，不自动下单，不构成投资建议。</p></li>
+    </ul>
+    </details>
+  </div>
+  <div class="wrap end">
     <p class="brand"><b>UR30</b> 美国轮动</p>
     <p>行情来自 Yahoo，利率来自美国财政部和纽约联储。工作日自动更新三次，取不到数就保留上一次的结果。</p>
     <nav aria-label="其他看板"><a href="../">CR18</a><a href="../gr50/">GR50</a><a href="#top">回到顶部</a></nav>
