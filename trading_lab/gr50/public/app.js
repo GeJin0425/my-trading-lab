@@ -51,10 +51,10 @@ function score() {
   const since = pick < 0, m = since ? measure(live) : ALL[pick], a = m[0], one = a.year == null, first = view[0].d, last = view[view.length - 1].d
   $('heroLabel').textContent = since ? '上线后累计收益' : pick === 4 ? '近 1 年收益' : pick ? `近 ${RANGES[pick][0]}，年化收益` : '2014 年以来，年化收益'
   $('hero').replaceChildren(num((one ? a.total : a.year) * 100, 1), el('small', '%'))
-  $('heroNote').textContent = `1 万元变成 ${money(1e4 * (1 + a.total))} 元，同期中证红利是 ${money(1e4 * (1 + m[1].total))} 元。`
-  $('stats').replaceChildren(row([since ? '上线后' : pick ? `近 ${RANGES[pick][0]}` : '2014 年以来', '最大回撤', '波动', '收益回撤比'], 'th'), ...m.map((x, k) => row([
-    [key(k), LINES[k][0]], pct(x.dd), pct(x.vol), one || !x.dd ? '—' : num(x.year / -x.dd, 2)])))
-  $('period').textContent = `${first} 至 ${last}，每天一个点，共 ${view.length.toLocaleString('en-US')} 个交易日。${first >= D.base ? '这段是模拟账户。' : last > D.base ? `${D.base} 及以前是回测。` : '全部是回测，以后的收益应打折看。'}基准都含分红，标普500 折成人民币。`
+  $('heroNote').replaceChildren(`1 万元变成 ${money(1e4 * (1 + a.total))} 元，同期中证红利是 ${money(1e4 * (1 + m[1].total))} 元。`, el('br'), `中途最多跌过 ${pct(-a.dd)}，中证红利跌过 ${pct(-m[1].dd)}。`)
+  $('stats').replaceChildren(row(['', ...LINES.map((l, k) => [key(k), l[0]])], 'th'),
+    row(['最大回撤', ...m.map(x => pct(x.dd))]), row(['波动', ...m.map(x => pct(x.vol))]), row(['收益回撤比', ...m.map(x => one || !x.dd ? '—' : num(x.year / -x.dd, 2))]))
+  $('period').replaceChildren(el('span', first), ' 至 ', el('span', last), `，每天一个点，共 ${view.length.toLocaleString('en-US')} 个交易日。${first >= D.base ? '这段是模拟账户。' : last > D.base ? `${D.base} 及以前是回测。` : '全部是回测，以后的收益应打折看。'}基准都含分红，标普500 折成人民币。`)
 }
 if (rows.length - live > 5) { $('since').hidden = false; $('since').onclick = () => { pick = pick < 0 ? 0 : -1; draw() } }
 $('account').textContent = acc.invested
@@ -134,7 +134,7 @@ trigger('CR18 月底定仓', `${c.monthEnd} 收盘后重算`, `创业板离 120 
 $('weightNote').textContent = '每天收盘时各资产占账户的比例，时间范围跟上面选的一样。' + (acc.invested ? '' : `回测最后一天的仓位和“现在的仓位”略有不同，因为相差不到 8 个百分点时不调仓；模拟账户是 ${D.next} 新建仓。`)
 
 // 图表
-const NS = 'http://www.w3.org/2000/svg', L = 46
+const NS = 'http://www.w3.org/2000/svg', L = 44
 const path = pts => pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('')
 function frame(node, H, label, ticks, y, fmt, R = 8) {
   const W = Math.max(280, Math.round(node.clientWidth)), svg = document.createElementNS(NS, 'svg')
@@ -142,60 +142,72 @@ function frame(node, H, label, ticks, y, fmt, R = 8) {
   const t0 = time(view[0].d), t1 = time(view[view.length - 1].d)
   const x = d => L + (time(d) - t0) / (t1 - t0 || 1) * (W - L - R)
   const add = (tag, attrs, text) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); if (text != null) n.textContent = text; svg.append(n); return n }
-  ticks.forEach(v => { add('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: 'var(--rule)' }); add('text', { x: L - 8, y: y(v) + 4, 'text-anchor': 'end' }, fmt(v)) })
+  ticks.forEach(v => { add('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: 'var(--rule)' }); add('text', { x: 0, y: y(v) + 4 }, fmt(v)) })
   const first = view[0].d, final = view[view.length - 1].d, monthly = t1 - t0 < 5e10, marks = []
   for (let k = +first.slice(0, 4); k <= +final.slice(0, 4); k++)
     for (let m = 1; m <= (monthly ? 12 : 1); m++) { const d = `${k}-${String(m).padStart(2, '0')}-01`; if (d >= first && d <= final && x(d) > L + 12 && x(d) < W - R - 16) marks.push(d) }
-  const step = Math.ceil(marks.length / Math.max(3, Math.floor(W / 95)))
+  const step = Math.ceil(marks.length / Math.max(3, Math.floor(W / 80)))
   marks.filter((_, i) => i % step === 0).forEach(d => add('text', { x: x(d), y: H - 4, 'text-anchor': 'middle' }, d.slice(0, monthly ? 7 : 4)))
   node.replaceChildren(svg)
   return { svg, add, x, W, H, R }
 }
-// 手指或鼠标滑过时，读数写在图的上方，不挡住曲线。
-function scrub(g, read) {
+// 手指或鼠标滑过时，读数写在图的上方，不挡住曲线。几张图时间轴相同，放在一起传进来，竖线就一起动。
+function scrub(...plots) {
+  const all = plots.map(([g, read]) => pointer(g, read))
+  const at = i => all.forEach(show => show(i))
+  plots.forEach(([g], k) => {
+    const move = e => at(all[k].find(e))
+    g.svg.addEventListener('pointermove', move); g.svg.addEventListener('pointerdown', move)
+    g.svg.addEventListener('pointerleave', () => at(-1))
+  })
+  at(-1)
+}
+function pointer(g, read) {
   const mark = g.add('line', { y1: 4, y2: g.H - 20, stroke: 'var(--ink)', visibility: 'hidden' }), xs = view.map(r => g.x(r.d))
-  const show = e => {
+  const show = i => {
+    mark.setAttribute('visibility', i < 0 ? 'hidden' : 'visible')
+    if (i >= 0) { mark.setAttribute('x1', xs[i]); mark.setAttribute('x2', xs[i]) }
+    read(i < 0 ? view.length - 1 : i)
+  }
+  show.find = e => {
     const box = g.svg.getBoundingClientRect(), px = (e.clientX - box.left) / box.width * g.W
     let lo = 0, hi = xs.length - 1
     while (lo < hi) { const mid = (lo + hi) >> 1; if (xs[mid] < px) lo = mid + 1; else hi = mid }
-    if (lo && px - xs[lo - 1] < xs[lo] - px) lo--
-    mark.setAttribute('visibility', 'visible'); mark.setAttribute('x1', xs[lo]); mark.setAttribute('x2', xs[lo])
-    read(lo)
+    return lo && px - xs[lo - 1] < xs[lo] - px ? lo - 1 : lo
   }
-  g.svg.addEventListener('pointermove', show); g.svg.addEventListener('pointerdown', show)
-  g.svg.addEventListener('pointerleave', () => { mark.setAttribute('visibility', 'hidden'); read(view.length - 1) })
-  read(view.length - 1)
+  return show
 }
 const item = (color, name, value) => el('span', [el('i', null, { style: `background:var(--${color})` }), name + ' ', el('b', value)])
 const readNav = i => $('readout').replaceChildren(el('span', view[i].d), ...LINES.map((l, k) => item(l[1], l[0], (view[i].nav[k] / base[k]).toFixed(2))))
-const readDd = i => $('readout').replaceChildren(el('span', view[i].d + ' 回撤'), ...LINES.map((l, k) => item(l[1], l[0], pct(dd[i][k]))))
+const readDd = i => $('ddRead').replaceChildren(el('span', view[i].d), ...LINES.map((l, k) => item(l[1], l[0], pct(dd[i][k]))))
+const TAIL = 66 // 右边留给线名
 function drawNav() {
-  const H = innerWidth > 1040 ? 430 : 360, val = r => r.nav.map((v, k) => v / base[k]), all = view.flatMap(val), lo = Math.min(...all) * 0.96, hi = Math.max(...all) * 1.04
+  const H = innerWidth > 760 ? 440 : 330, val = r => r.nav.map((v, k) => v / base[k]), all = view.flatMap(val), lo = Math.min(...all) * 0.96, hi = Math.max(...all) * 1.04
   const y = v => 10 + (1 - Math.log(v / lo) / Math.log(hi / lo)) * (H - 36)
-  let ticks = [0.25, 0.5, 1, 2, 4, 8, 16, 32].filter(v => v > lo && v < hi)
-  if (ticks.length < 4) ticks = [0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.4, 1.6, 1.8, 2, 2.5, 3].filter(v => v > lo && v < hi)
+  const sets = [[0.25, 0.5, 1, 2, 4, 8, 16, 32], [0.5, 0.75, 1, 1.5, 2, 3, 4, 6], [0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.4, 1.6, 1.8, 2]].map(set => set.filter(v => v > lo && v < hi))
+  const ticks = sets.find(set => set.length > 3) || sets[2]
   const end = val(view[view.length - 1])
-  const g = frame($('navPlot'), H, '净值，起点为 1，对数坐标。期末 ' + LINES.map((l, k) => `${l[0]} ${end[k].toFixed(2)}`).join('，'), ticks, y, v => v, 62)
+  const g = frame($('navPlot'), H, '净值，起点为 1，对数坐标。期末 ' + LINES.map((l, k) => `${l[0]} ${end[k].toFixed(2)}`).join('，'), ticks, y, v => v, TAIL)
   ;[3, 2, 1, 0].forEach(k => g.add('path', { d: path(view.map(r => [g.x(r.d), y(r.nav[k] / base[k])])), fill: 'none', stroke: `var(--${LINES[k][1]})`, 'stroke-width': LINES[k][2], 'stroke-linejoin': 'round' }))
   if (view[view.length - 1].d > D.base && view[0].d < D.base) g.add('line', { x1: g.x(D.base), x2: g.x(D.base), y1: 6, y2: H - 22, stroke: 'var(--warn)', 'stroke-dasharray': '4 4' })
   // 线尾写名字，太近就上下错开
   const tags = LINES.map((l, k) => ({ k, y: y(end[k]) + 4 })).sort((p, q) => p.y - q.y)
-  tags.forEach((q, i) => { if (i) q.y = Math.max(q.y, tags[i - 1].y + 15) })
+  tags.forEach((q, i) => { if (i) q.y = Math.max(q.y, tags[i - 1].y + 17) })
   const over = tags[3].y - (H - 26)
-  if (over > 0) tags.forEach((q, i) => { q.y = Math.min(q.y, H - 26 - (3 - i) * 15) })
+  if (over > 0) tags.forEach((q, i) => { q.y = Math.min(q.y, H - 26 - (3 - i) * 17) })
   tags.forEach(q => g.add('text', { x: g.W - g.R + 8, y: q.y, class: 'end', 'font-weight': q.k ? 400 : 700 }, LINES[q.k][0]))
-  scrub(g, readNav)
+  return [g, readNav]
 }
 function drawDd() {
-  const H = innerWidth > 1040 ? 210 : 170, lo = Math.min(...dd.flat(), -0.05), step = lo < -0.45 ? 0.2 : lo < -0.2 ? 0.1 : 0.05, y = v => 8 + v / lo * (H - 34), ticks = []
+  const H = innerWidth > 760 ? 200 : 160, lo = Math.min(...dd.flat(), -0.05), step = lo < -0.45 ? 0.2 : lo < -0.2 ? 0.1 : 0.05, y = v => 8 + v / lo * (H - 34), ticks = []
   for (let v = 0; v >= lo; v -= step) ticks.push(+v.toFixed(2))
-  const g = frame($('ddPlot'), H, '最大回撤：' + LINES.map((l, k) => `${l[0]} ${pct(Math.min(...dd.map(x => x[k])))}`).join('，'), ticks, y, v => pct(v, 0), 62)
+  const g = frame($('ddPlot'), H, '最大回撤：' + LINES.map((l, k) => `${l[0]} ${pct(Math.min(...dd.map(x => x[k])))}`).join('，'), ticks, y, v => pct(v, 0), TAIL)
   g.add('path', { d: path([[L, y(0)], ...view.map((r, i) => [g.x(r.d), y(dd[i][0])]), [g.W - g.R, y(0)]]) + 'Z', fill: 'var(--gr)', 'fill-opacity': 0.14 })
   ;[3, 2, 1, 0].forEach(k => g.add('path', { d: path(view.map((r, i) => [g.x(r.d), y(dd[i][k])])), fill: 'none', stroke: `var(--${LINES[k][1]})`, 'stroke-width': k ? 1 : 1.8, 'stroke-linejoin': 'round' }))
-  scrub(g, readDd); readNav(view.length - 1)
+  return [g, readDd]
 }
 function drawWeights() {
-  const H = 290, y = v => 8 + (1 - v) * (H - 34), last = view[view.length - 1]
+  const H = innerWidth > 760 ? 320 : 280, y = v => 8 + (1 - v) * (H - 34), last = view[view.length - 1]
   const g = frame($('weightPlot'), H, '期末仓位：' + FULL.map((n, i) => `${n} ${pct(last.w[i], 0)}`).join('，'), [0, 0.25, 0.5, 0.75, 1], y, v => pct(v, 0))
   const stair = (f, flip) => {
     const pts = []
@@ -206,14 +218,14 @@ function drawWeights() {
     const upto = n => r => Math.min(1, r.w.slice(0, n).reduce((a, b) => a + b, 0))
     g.add('path', { d: path([...stair(upto(k + 1)), ...stair(upto(k), true)]) + 'Z', fill: `var(--${key})` })
   })
-  scrub(g, i => $('weightRead').replaceChildren(el('span', view[i].d), ...FULL.map((n, k) => item(KEYS[k], n, pct(view[i].w[k], 0)))))
+  return [g, i => $('weightRead').replaceChildren(el('span', view[i].d), ...FULL.map((n, k) => item(KEYS[k], n, pct(view[i].w[k], 0))))]
 }
 function drawLever() {
   const H = 170, y = v => 8 + (1 - v / 2.1) * (H - 34)
   const g = frame($('leverPlot'), H, `UR30 倍数，最新 ${s.lever.toFixed(2)}`, [0, 0.5, 1, 1.5, 2], y, v => v)
   g.add('line', { x1: L, x2: g.W - g.R, y1: y(1), y2: y(1), stroke: 'var(--warn)', 'stroke-dasharray': '4 4' })
   g.add('path', { d: path(view.map(r => [g.x(r.d), y(r.x)])), fill: 'none', stroke: 'var(--gr)', 'stroke-width': 1.8, 'stroke-linejoin': 'round' })
-  scrub(g, i => $('leverRead').replaceChildren(el('span', view[i].d), el('span', ['倍数 ', el('b', view[i].x.toFixed(2))])))
+  return [g, i => $('leverRead').replaceChildren(el('span', view[i].d), el('span', ['倍数 ', el('b', view[i].x.toFixed(2))]))]
 }
 let width = 0
 function draw() {
@@ -222,7 +234,7 @@ function draw() {
   dd = view.map(r => r.nav.map((v, k) => v / (top[k] = Math.max(top[k], v)) - 1))
   $('since').textContent = pick < 0 ? '看全部' : '只看上线后'
   width = $('navPlot').clientWidth
-  matrix(); score(); drawNav(); drawDd(); drawWeights(); drawLever()
+  matrix(); score(); scrub(drawNav(), drawDd()); scrub(drawWeights(), drawLever())
 }
 draw()
 addEventListener('resize', () => { if ($('navPlot').clientWidth !== width) draw() })
