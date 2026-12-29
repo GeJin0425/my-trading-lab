@@ -44,13 +44,13 @@
     </div>
   </div>
 </header>
-<main class="wrap">
-  <section id="holding">
+<main id="holding">
+  <div class="split" id="split" role="img"></div>
+  <div class="wrap">
+  <div class="lands"><p>美国 <b id="usShare"></b></p><p class="half">一半</p><p>中国 <b id="cnShare"></b></p></div>
+  <section>
     <div class="side"><h2>现在的仓位</h2><p class="note" id="change"></p><p class="note" id="account"></p></div>
     <div>
-      <div class="lands"><p>美国 <b id="usShare"></b></p><p>中国 <b id="cnShare"></b></p></div>
-      <div class="split" id="split" role="img"></div>
-      <p class="axis"><span>一半</span></p>
       <div class="pair">
         <div>
           <table id="holdings"></table>
@@ -108,7 +108,13 @@
       <li><b>价值100 什么时候买卖</b><p>一半一直拿着，另一半低买高卖，时点看红利 ETF（510880）的价格，不看价值100 自己的走势。</p></li>
       <li><b>什么时候动</b><p>美股收盘后算信号，下一个 A 股交易日收盘前成交。纳指、标普、A 股部分任何一项偏离目标超过 8 个百分点才调。A 股部分内部按自己的节奏调。</p></li>
     </ol>
-    <h3>看数字前要知道</h3>
+    </div>
+  </section>
+  </div>
+</main>
+<footer class="field" id="notes">
+  <div class="wrap">
+    <h2>看数字前要知道</h2>
     <ul>
       <li><b>历史是回测</b><p>2026-12-28 以前是回测，规则是看着这段历史定下来的，实际效果应打折。之后是从现金起步的模拟账户，净值接在回测后面画。</p></li>
       <li><b>价值100 的历史是倒推的</b><p>价值100 是国证价值100，买 159263（易方达）。2026-12-28 起用它换下中证红利，看中它同时查盈利、现金流和估值，单个行业不超过 20%。指数在 2024-10-29 改过规则，之前的走势是倒推的，会偏好看。只算改版以来，GR50 年化 21.9%，仍买中证红利是 20.4%。</p></li>
@@ -119,8 +125,7 @@
       <li><b>基准怎么算</b><p>基准是中证红利全收益、沪深300全收益，以及标普500全收益折成人民币（SPY 含分红 × 汇率，没有 ETF 溢价）。</p></li>
       <li><b>只是模拟</b><p>不连接券商，不自动下单，不构成投资建议。</p></li>
     </ul>
-    </div>
-  </section>
-</main>
+  </div>
+</footer>
 </body>
 </html>

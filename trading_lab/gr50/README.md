@@ -33,7 +33,7 @@ python3 -m gr50.live --site public        # 同时更新看板数据
 | `gr50/live.py` | 下载行情和利率，更新模拟账户和看板数据 |
 | `data/history.csv` | 冻结的历史，每个 A 股交易日一行 |
 | `data/frozen.json` | 回测期末净值和调仓次数，每次更新都会核对 |
-| `public/` | 看板 |
+| `public/` | 看板。没有外部依赖，仓位色带、图上的标注都由 `data.js` 算出来，不用手工维护 |
 | `tests/` | 测试 |
 
 看板和另外几个共用一个发布流程（`.github/workflows/cr18-pages.yml`），工作日自动更新三次。GR50 取数失败时沿用上一版数据，不影响其他看板。`../trend` 的规则一旦改变，这里的核对会报错，需要同时重做回测。

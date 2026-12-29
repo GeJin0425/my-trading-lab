@@ -72,7 +72,9 @@ function choose(i, from) {
 function score() {
   const since = pick < 0, m = since ? measure(live) : ALL[pick], a = m[0], one = a.year == null, first = view[0].d, last = view[view.length - 1].d
   $('heroLabel').textContent = since ? '上线后累计收益' : pick === 4 ? '近 1 年收益' : pick ? `近 ${RANGES[pick][0]}，年化收益` : '2014 年以来，年化收益'
-  $('hero').replaceChildren(num((one ? a.total : a.year) * 100, 1), el('small', '%'))
+  const big = num((one ? a.total : a.year) * 100, 1)
+  $('hero').className = big.length > 4 ? 'hero long' : 'hero'
+  $('hero').replaceChildren(big, el('small', '%'))
   $('heroNote').replaceChildren('1 万元变成 ', el('b', money(1e4 * (1 + a.total))), ` 元，同期中证红利是 ${money(1e4 * (1 + m[1].total))} 元。`, el('br'), `中途最多跌过 ${pct(-a.dd)}，中证红利跌过 ${pct(-m[1].dd)}。`)
   $('stats').replaceChildren(el('caption', el('span', '比较基准')), row(['', ...LINES.map((l, k) => [key(k), l[0]])], 'th'),
     row(['最大回撤', ...m.map(x => pct(x.dd))]), row(['波动', ...m.map(x => pct(x.vol))]), row(['收益回撤比', ...m.map(x => one || !x.dd ? '—' : num(x.year / -x.dd, 2))]))
@@ -158,7 +160,7 @@ else trigger('价值100 卖出一半', '红利 ETF（510880）涨到位。只看
 trigger('A 股部分月底定仓', `${c.monthEnd} 收盘后重算`, `创业板离 120 日线 ${signed(c.gates[0], 0)}`, above ? '成长和价值100 重新分配' : '成长大概率仍是 0')
 
 $('weightNote').textContent = '每天收盘时各资产占账户的比例，时间范围和上面的净值图是同一个。' + (acc.invested ? '' : `回测最后一天的仓位和“现在的仓位”略有不同，因为相差不到 8 个百分点时不调仓；模拟账户是 ${D.next} 新建仓。`)
-;['change', 'account', 'because', 'triggers', 'weightNote', 'rules'].forEach(id => tidy($(id)))
+;['change', 'account', 'because', 'triggers', 'weightNote', 'rules', 'notes'].forEach(id => tidy($(id)))
 
 // 图表
 const NS = 'http://www.w3.org/2000/svg', small = () => innerWidth <= 760
