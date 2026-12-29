@@ -13,7 +13,7 @@
 </head>
 <body>
 <header class="field" id="top">
-  <svg class="engraving" id="engraving" viewBox="-500 -500 1000 1000" aria-hidden="true"></svg>
+  <svg class="engraving" viewBox="-500 -500 1000 1000" aria-hidden="true"><g id="lace"></g></svg>
   <div class="wrap">
     <div class="top">
       <p class="brand"><b>UR30</b> 美国轮动</p>
@@ -43,7 +43,7 @@
   <section id="holding">
     <div class="side"><h2>现在的仓位</h2><p class="note" id="account"></p><p class="note" id="exposure"></p></div>
     <div>
-      <div class="lands"><p>纳指 <b id="nqShare"></b></p><p>伯克希尔 <b id="brkShare"></b></p><p>其余 <b id="restShare"></b></p></div>
+      <div class="lands" id="lands"></div>
       <div class="split" id="split" role="img"></div>
       <div class="pair">
         <table id="holdings"></table>
@@ -69,7 +69,7 @@
   </section>
 
   <section class="wide">
-    <div class="side"><h2>仓位怎么变</h2><p class="note">每天收盘时各资产占账户的比例，时间范围跟上面选的一样。QLD 是 2 倍纳指。</p></div>
+    <div class="side"><h2>仓位怎么变</h2><p class="note">往上是纳指敞口，2 倍的 QLD 按两倍算，超过 100% 就是用了杠杆；往下是伯克希尔。时间范围跟上面选的一样。</p></div>
     <div>
       <p class="readout" id="weightRead"></p>
       <div class="plot" id="weightPlot"></div>
@@ -122,5 +122,13 @@
     </div>
   </section>
 </main>
+<footer class="field foot">
+  <svg class="engraving" viewBox="-500 -500 1000 1000" aria-hidden="true"><use href="#lace" /></svg>
+  <div class="wrap">
+    <p class="brand"><b>UR30</b> 美国轮动</p>
+    <p>行情来自 Yahoo，利率来自美国财政部和纽约联储。工作日自动更新三次，取不到数就保留上一次的结果。</p>
+    <nav aria-label="其他看板"><a href="../">CR18</a><a href="../gr50/">GR50</a><a href="#top">回到顶部</a></nav>
+  </div>
+</footer>
 </body>
 </html>

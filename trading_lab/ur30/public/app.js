@@ -21,7 +21,6 @@ const parse = (r, nav) => ({ d: r[0], t: time(r[0]), nav, w: r.slice(5, 11), gap
 const rows = history.map(r => parse(r, r.slice(1, 5)))
 live.days.slice(1).forEach(r => rows.push(parse(r, [1, 2, 3, 4].map(k => end[k] * r[k]))))
 const LINES = [['UR30', 'ur', 2.6], ['QQQ', 'nq', 1.5], ['伯克希尔', 'brk', 1.5]], NAMES = [...LINES.map(l => l[0]), '1.0 版']
-const MIX = [['QLD', 'qld'], ['QQQM', 'qqqm'], ['伯克希尔', 'brk'], ['闲置资金', 'idle'], ['GDE', 'gde'], ['DBMF', 'dbmf']]
 const ASSET = { QLD: ['QLD', '2 倍纳指', 'qld'], QQQM: ['QQQM', '纳指', 'qqqm'], 'BRK-B': ['伯克希尔', 'BRK-B', 'brk'], SGOV: ['SGOV', '短期国债', 'idle'], GLDM: ['GLDM', '黄金', 'idle'], VGIT: ['VGIT', '中期国债', 'idle'], GDE: ['GDE', '美股加黄金', 'gde'], DBMF: ['DBMF', '管理期货', 'dbmf'] }
 
 // 扭索纹：美元和国债券上的雕刻花纹。同一条波浪线转着相位画很多遍，交织成网。
@@ -34,7 +33,7 @@ const ASSET = { QLD: ['QLD', '2 倍纳指', 'qld'], QQQM: ['QQQM', '纳指', 'qq
         d += (i ? 'L' : 'M') + (r * Math.cos(q)).toFixed(1) + ' ' + (r * Math.sin(q)).toFixed(1)
       }
       const p = document.createElementNS('http://www.w3.org/2000/svg', 'path')
-      p.setAttribute('d', d + 'Z'); $('engraving').append(p)
+      p.setAttribute('d', d + 'Z'); $('lace').append(p)
     }
   }
   lace(428, 58, 36, 14); lace(318, 50, 24, 14); lace(218, 48, 24, 14); lace(118, 46, 12, 14)
@@ -55,17 +54,26 @@ const measure = from => {
 const ALL = RANGES.map(r => measure(r[1]))
 let pick = 0, view = rows, dd = [], base = rows[0].nav
 const key = k => el('span', null, k < 3 ? { class: 'key', style: `background:var(--${LINES[k][1]})` } : { class: 'key none' })
+const calm = matchMedia('(prefers-reduced-motion: reduce)')
+let shownRate = null, rolling = 0
+function roll(to) { // 换时间范围时，大数字滚过去
+  const write = v => $('hero').replaceChildren(num(v, 1), el('small', '%')), from = shownRate, start = performance.now()
+  cancelAnimationFrame(rolling); shownRate = to
+  if (from == null || calm.matches) return write(to)
+  const tick = t => { const p = Math.min(1, (t - start) / 420), e = 1 - (1 - p) ** 3; write(from + (to - from) * e); if (p < 1) rolling = requestAnimationFrame(tick) }
+  rolling = requestAnimationFrame(tick)
+}
 function lead() {
   const m = ALL[pick], a = m[0], name = RANGES[pick][0], first = view[0].d, last = view[view.length - 1].d
   $('matrix').replaceChildren(
     el('tr', [el('th', ''), ...RANGES.map(([text], i) => { const b = el('button', text, { type: 'button', 'aria-pressed': i === pick }); b.onclick = () => { pick = i; draw() }; return el('th', b, i === pick ? { class: 'on' } : {}) })]),
     ...NAMES.map((text, k) => el('tr', [el('td', [key(k), text]), ...ALL.map((x, i) => el('td', k ? pct(x[k].year) : [num(x[0].year * 100, 1), el('small', '%')], i === pick ? { class: 'on' } : {}))])))
   $('heroLabel').textContent = pick === 0 ? '2000 年 9 月以来，年化收益' : pick === 4 ? '近 1 年收益' : `近 ${name}，年化收益`
-  $('hero').replaceChildren(num(a.year * 100, 1), el('small', '%'))
+  roll(a.year * 100)
   $('heroNote').replaceChildren(`1 万美元变成 ${money(1e4 * (1 + a.total))}，同期 QQQ 是 ${money(1e4 * (1 + m[1].total))}。`, el('br'), `中途最多跌过 ${pct(-a.dd)}，QQQ 跌过 ${pct(-m[1].dd)}。`)
   $('stats').replaceChildren(row(['', ...NAMES.map((t, k) => [key(k), t])], 'th'),
     row(['最大回撤', ...m.map(x => pct(x.dd))]), row(['波动', ...m.map(x => pct(x.vol))]), row(['收益回撤比', ...m.map(x => pick === 4 ? '—' : num(x.year / -x.dd, 2))]))
-  $('period').replaceChildren(el('span', first), ' 至 ', el('span', last), `，每天一个点，共 ${view.length.toLocaleString('en-US')} 个交易日。${live.start} 及以前是回测，以后的收益应打折看。都含分红，未计税。`)
+  $('period').replaceChildren(el('span', first), ' 至 ', el('span', last), el('br'), `每天一个点，共 ${view.length.toLocaleString('en-US')} 个交易日。${live.start} 及以前是回测，以后的收益应打折看。都含分红，未计税。`)
 }
 
 // 现在的仓位
@@ -76,7 +84,9 @@ $('account').textContent = `截至 ${live.asof} 收盘。模拟账户从 ${live.
 if (age > 5) $('account').after(el('p', `已有 ${Math.floor(age)} 天没有更新，遇长假属正常。`, { class: 'warn' }))
 const stock = w => w[1] + 2 * w[0] + w[2] + 0.9 * w[4]
 $('exposure').textContent = `折算成股票仓位是 ${pct(stock(now.slice(5, 11)), 0)}，历史最高到过 ${pct(extent(rows.map(r => stock(r.w)))[1], 0)}。`
-$('nqShare').textContent = pct(nq); $('brkShare').textContent = pct(hold('BRK-B')); $('restShare').textContent = pct(1 - nq - hold('BRK-B'))
+const legs = [['纳指', nq], ['伯克希尔', hold('BRK-B')], ['闲置资金', hold('SGOV') + hold('GLDM') + hold('VGIT')], ['GDE 和 DBMF', hold('GDE') + hold('DBMF')]].filter(x => x[1] >= 0.0005)
+$('lands').style.gridTemplateColumns = legs.map(x => `minmax(116px, ${(x[1] * 100).toFixed(2)}fr)`).join(' ')
+$('lands').append(...legs.map(([name, v]) => el('p', [name, el('b', pct(v))])))
 const shown = Object.keys(ASSET).filter(a => hold(a) >= 0.0005 || live.target[a] >= 0.0005)
 shown.forEach(a => { if (hold(a) >= 0.0005) $('split').append(el('i', null, { style: `flex:${hold(a)};background:var(--${ASSET[a][2]})` })) })
 $('split').setAttribute('aria-label', '仓位：' + shown.map(a => `${ASSET[a][0]} ${pct(hold(a))}`).join('，'))
@@ -108,7 +118,7 @@ const actual = core > 0 ? (hold('QQQM') + 2 * hold('QLD')) / core : 0, gap = act
 trigger('仓位偏离', '该拿的倍数和实际差两成以上', meter(-0.4, 0.4, gap, [-0.2, 0.2], `相差 ${signed(gap, 0)}`), `该拿 ${s.lever.toFixed(2)} 倍，实际 ${actual.toFixed(2)} 倍`, '下一个交易日收盘调。每月首个交易日也会检查')
 
 // 图表。读数写在图的上方，不挡住曲线。
-const NS = 'http://www.w3.org/2000/svg', L = 44, TAIL = 70
+const NS = 'http://www.w3.org/2000/svg', L = 50, TAIL = 74
 const path = p => p.map((q, i) => (i ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join('')
 function frame(node, H, label, ticks, y, fmt, R = 8) {
   const W = Math.max(280, Math.round(node.clientWidth)), svg = document.createElementNS(NS, 'svg')
@@ -128,7 +138,14 @@ function frame(node, H, label, ticks, y, fmt, R = 8) {
 function scrub(...plots) {
   const all = plots.map(([g, read]) => {
     const mark = g.add('line', { y1: 4, y2: g.H - 20, stroke: 'var(--ink)', visibility: 'hidden' })
-    const show = i => { mark.setAttribute('visibility', i < 0 ? 'hidden' : 'visible'); if (i >= 0) { const x = g.x(view[i].t); mark.setAttribute('x1', x); mark.setAttribute('x2', x) } read(i < 0 ? view.length - 1 : i) }
+    const dots = (g.dots || []).map(([color]) => g.add('circle', { r: 4.5, fill: `var(--${color})`, stroke: 'var(--navy)', 'stroke-width': 2, visibility: 'hidden' }))
+    const show = i => {
+      const on = i < 0 ? 'hidden' : 'visible'
+      mark.setAttribute('visibility', on)
+      if (i >= 0) { const x = g.x(view[i].t); mark.setAttribute('x1', x); mark.setAttribute('x2', x) }
+      dots.forEach((c, k) => { c.setAttribute('visibility', on); if (i >= 0) { c.setAttribute('cx', g.x(view[i].t)); c.setAttribute('cy', g.dots[k][1](i)) } })
+      read(i < 0 ? view.length - 1 : i)
+    }
     const find = e => {
       const box = g.svg.getBoundingClientRect(), px = (e.clientX - box.left) / box.width * g.W
       let lo = 0, hi = view.length - 1
@@ -141,45 +158,78 @@ function scrub(...plots) {
   all.forEach(({ g, find }) => { const move = e => at(find(e)); g.svg.addEventListener('pointermove', move); g.svg.addEventListener('pointerdown', move); g.svg.addEventListener('pointerleave', () => at(-1)) })
   at(-1)
 }
+// QQQ 几次大跌的起止，画成淡淡的竖带
+const FALLS = [['2000-09-01', '2002-10-09', '科网泡沫破裂'], ['2007-10-31', '2009-03-09', '金融危机'], ['2020-02-19', '2020-03-16', '疫情'], ['2021-11-19', '2022-12-28', '加息'], ['2025-02-19', '2025-04-08', '关税']]
+function shade(g, named) {
+  const a = view[0].t, b = view[view.length - 1].t
+  FALLS.forEach(([from, to, name]) => {
+    const p = Math.max(a, time(from)), q = Math.min(b, time(to))
+    if (q <= p) return
+    const x = g.x(p), w = Math.max(2, g.x(q) - x)
+    g.add('rect', { x, y: 4, width: w, height: g.H - 26, fill: 'var(--ink)', 'fill-opacity': 0.055 })
+    if (named && wide()) { const mid = Math.max(L + 30, Math.min(g.W - g.R - 30, x + w / 2)); g.add('text', { x: mid, y: 18, 'text-anchor': 'middle' }, name) }
+  })
+}
 const item = (color, name, value) => el('span', [el('i', null, { style: `background:var(--${color})` }), name + ' ', el('b', value)])
 const wide = () => innerWidth > 760
 function drawNav() {
-  const H = wide() ? 440 : 330, val = r => LINES.map((_, k) => r.nav[k] / base[k]), [a, b] = extent(view.flatMap(val)), lo = a * 0.95, hi = b * 1.05
-  const y = v => 10 + (1 - Math.log(v / lo) / Math.log(hi / lo)) * (H - 36)
+  const H = wide() ? 460 : 340, val = r => LINES.map((_, k) => r.nav[k] / base[k]), [a, b] = extent(view.flatMap(val)), lo = a * 0.95, hi = b * 1.05
+  const y = v => 30 + (1 - Math.log(v / lo) / Math.log(hi / lo)) * (H - 56)
   const sets = [[0.25, 1, 4, 16, 64], [0.5, 1, 2, 4, 8, 16], [0.5, 0.75, 1, 1.5, 2, 3, 4], [0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.4, 1.6, 1.8, 2]].map(set => set.filter(v => v > lo && v < hi))
   const ticks = sets.find(set => set.length > 3) || sets[3], fin = val(view[view.length - 1])
   const g = frame($('navPlot'), H, '净值，起点为 1，对数坐标。期末 ' + LINES.map((l, k) => `${l[0]} ${fin[k].toFixed(2)}`).join('，'), ticks, y, v => v, TAIL)
+  shade(g, true)
   ;[2, 1, 0].forEach(k => g.add('path', { d: path(view.map(r => [g.x(r.t), y(r.nav[k] / base[k])])), fill: 'none', stroke: `var(--${LINES[k][1]})`, 'stroke-width': LINES[k][2], 'stroke-linejoin': 'round' }))
+  LINES.forEach((l, k) => g.add('circle', { cx: g.W - g.R, cy: y(fin[k]), r: k ? 3 : 4, fill: `var(--${l[1]})` }))
+  g.dots = LINES.map((l, k) => [l[1], i => y(view[i].nav[k] / base[k])])
   // 线尾写名字，太近就上下错开
   const tags = LINES.map((l, k) => ({ k, y: y(fin[k]) + 4 })).sort((p, q) => p.y - q.y)
   tags.forEach((q, i) => { if (i) q.y = Math.max(q.y, tags[i - 1].y + 17) })
-  tags.forEach(q => g.add('text', { x: g.W - g.R + 8, y: q.y, class: 'end', 'font-weight': q.k ? 400 : 700 }, LINES[q.k][0]))
+  tags.forEach(q => g.add('text', { x: g.W - g.R + 11, y: q.y, class: 'end', 'font-weight': q.k ? 400 : 700 }, LINES[q.k][0]))
   return [g, i => $('readout').replaceChildren(el('span', view[i].d), ...LINES.map((l, k) => item(l[1], l[0], (view[i].nav[k] / base[k]).toFixed(2))))]
 }
 function drawDd() {
-  const H = wide() ? 200 : 160, lo = Math.min(extent(dd.flat())[0], -0.05), step = lo < -0.45 ? 0.2 : lo < -0.2 ? 0.1 : 0.05, y = v => 8 + v / lo * (H - 34), ticks = []
+  const H = wide() ? 220 : 170, lo = Math.min(extent(dd.flat())[0], -0.05) * 1.04, step = lo < -0.45 ? 0.2 : lo < -0.2 ? 0.1 : 0.05, y = v => 8 + v / lo * (H - 34), ticks = []
   for (let v = 0; v >= lo; v -= step) ticks.push(+v.toFixed(2))
   const g = frame($('ddPlot'), H, '离最高点的跌幅', ticks, y, v => pct(v, 0), TAIL)
-  g.add('path', { d: path([[L, y(0)], ...view.map((r, i) => [g.x(r.t), y(dd[i][0])]), [g.W - g.R, y(0)]]) + 'Z', fill: 'var(--ur)', 'fill-opacity': 0.14 })
-  ;[2, 1, 0].forEach(k => g.add('path', { d: path(view.map((r, i) => [g.x(r.t), y(dd[i][k])])), fill: 'none', stroke: `var(--${LINES[k][1]})`, 'stroke-width': k ? 1 : 1.8, 'stroke-linejoin': 'round' }))
+  shade(g)
+  g.add('path', { d: path([[L, y(0)], ...view.map((r, i) => [g.x(r.t), y(dd[i][0])]), [g.W - g.R, y(0)]]) + 'Z', fill: 'var(--ur)', 'fill-opacity': 0.3 })
+  ;[2, 1, 0].forEach(k => g.add('path', { d: path(view.map((r, i) => [g.x(r.t), y(dd[i][k])])), fill: 'none', stroke: `var(--${LINES[k][1]})`, 'stroke-width': k ? 1 : 1.15, 'stroke-opacity': k === 2 ? 0.7 : 1, 'stroke-linejoin': 'round' }))
+  // 标出 UR30 和 QQQ 各自跌得最深的那一天
+  ;[0, 1].forEach(k => {
+    let at = 0
+    dd.forEach((v, i) => { if (v[k] < dd[at][k]) at = i })
+    const x = g.x(view[at].t), left = x > g.W - g.R - 150
+    g.add('circle', { cx: x, cy: y(dd[at][k]), r: 3.5, fill: `var(--${LINES[k][1]})`, stroke: 'var(--navy)', 'stroke-width': 1.5 })
+    g.add('text', { x: x + (left ? -9 : 9), y: y(dd[at][k]) + 5, class: 'peak', 'text-anchor': left ? 'end' : 'start' }, `${LINES[k][0]} ${pct(dd[at][k])}`)
+  })
+  g.dots = LINES.map((l, k) => [l[1], i => y(dd[i][k])])
   return [g, i => $('ddRead').replaceChildren(el('span', view[i].d), ...LINES.map((l, k) => item(l[1], l[0], pct(dd[i][k]))))]
 }
+// 往上是纳指敞口，往下是伯克希尔，共用一条零线。
 function drawWeights() {
-  const H = wide() ? 320 : 280, y = v => 8 + (1 - v) * (H - 34), g = frame($('weightPlot'), H, '各资产仓位的历史', [0, 0.25, 0.5, 0.75, 1], y, v => pct(v, 0))
+  const H = wide() ? 340 : 290, up = r => r.w[1] + 2 * r.w[0], down = r => -r.w[2], hi = Math.max(1.1, extent(view.map(up))[1] * 1.05), lo = -0.47
+  const y = v => 8 + (1 - (v - lo) / (hi - lo)) * (H - 34), g = frame($('weightPlot'), H, '纳指敞口和伯克希尔仓位的历史', [-0.4, 0, 0.5, 1, 1.5].filter(v => v < hi), y, v => pct(Math.abs(v), 0))
   const skip = Math.max(1, Math.ceil(view.length / (g.W * 1.2))), some = view.filter((_, i) => i % skip === 0 || i === view.length - 1)
-  const stair = (n, flip) => {
-    const p = []
-    some.forEach((r, i) => { const v = Math.min(1, r.w.slice(0, n).reduce((a, b) => a + b, 0)); p.push([g.x(r.t), y(v)], [g.x(some[Math.min(i + 1, some.length - 1)].t), y(v)]) })
-    return flip ? p.reverse() : p
-  }
-  MIX.forEach((m, k) => g.add('path', { d: path([...stair(k + 1), ...stair(k, true)]) + 'Z', fill: `var(--${m[1]})` }))
-  return [g, i => $('weightRead').replaceChildren(el('span', view[i].d), ...MIX.map((m, k) => item(m[1], m[0], pct(view[i].w[k], 0))))]
+  const stair = f => { const p = []; some.forEach((r, i) => p.push([g.x(r.t), y(f(r))], [g.x(some[Math.min(i + 1, some.length - 1)].t), y(f(r))])); return p }
+  ;[[up, 'nq'], [down, 'brk']].forEach(([f, color]) => {
+    const p = stair(f), from = p[0][0], to = p[p.length - 1][0]
+    g.add('path', { d: path([[from, y(0)], ...p, [to, y(0)]]) + 'Z', fill: `var(--${color})`, 'fill-opacity': 0.24 })
+    g.add('path', { d: path(p), fill: 'none', stroke: `var(--${color})`, 'stroke-width': 1.1, 'stroke-linejoin': 'round' })
+  })
+  g.add('line', { x1: L, x2: g.W - g.R, y1: y(1), y2: y(1), stroke: 'var(--ink)', 'stroke-dasharray': '5 4' })
+  g.add('line', { x1: L, x2: g.W - g.R, y1: y(0), y2: y(0), stroke: 'var(--ink)' })
+  return [g, i => { const r = view[i]; $('weightRead').replaceChildren(el('span', r.d), item('nq', '纳指敞口', pct(up(r), 0)), item('brk', '伯克希尔', pct(r.w[2], 0)), item('idle', '闲置资金', pct(r.w[3], 0)), item('gde', 'GDE', pct(r.w[4], 0)), item('dbmf', 'DBMF', pct(r.w[5], 0))) }]
 }
 // 0 的上下两侧分两色
 function drawSides(id, field, ticks, scale, colors, fmt, read, limit) {
   const H = 220, [a, b] = extent(view.map(r => scale(r[field]))), pad = (b - a) * 0.06, lo = Math.min(a - pad, scale(-0.1)), hi = Math.max(b + pad, scale(limit ? limit * 1.5 : 0.1))
   const y = v => 8 + (1 - (scale(v) - lo) / (hi - lo)) * (H - 34), g = frame($(id), H, read, ticks.filter(v => scale(v) > lo && scale(v) < hi), y, fmt)
-  ;[[1, colors[0]], [-1, colors[1]]].forEach(([sign, color]) => g.add('path', { d: path([[g.x(view[0].t), y(0)], ...view.map(r => [g.x(r.t), y(sign * r[field] > 0 ? r[field] : 0)]), [g.x(view[view.length - 1].t), y(0)]]) + 'Z', fill: `var(--${color})` }))
+  ;[[1, colors[0]], [-1, colors[1]]].forEach(([sign, color]) => {
+    const p = view.map(r => [g.x(r.t), y(sign * r[field] > 0 ? r[field] : 0)])
+    g.add('path', { d: path([[p[0][0], y(0)], ...p, [p[p.length - 1][0], y(0)]]) + 'Z', fill: `var(--${color})`, 'fill-opacity': 0.24, stroke: `var(--${color})`, 'stroke-width': 1.1, 'stroke-linejoin': 'round' })
+  })
+  g.add('line', { x1: L, x2: g.W - g.R, y1: y(0), y2: y(0), stroke: 'var(--ink)' })
   if (limit) g.add('line', { x1: L, x2: g.W - g.R, y1: y(limit), y2: y(limit), stroke: 'var(--ink)', 'stroke-dasharray': '5 4' })
   return g
 }
@@ -209,7 +259,7 @@ let full = false
 function calendar() {
   const part = full ? years : years.slice(0, 12)
   $('yearTable').replaceChildren(row(['', ...LINES.map(l => l[0])], 'th'), ...part.map(([y, v]) => el('tr', [el('td', y), ...LINES.map((_, k) => heat(v[k], 0.4, signed(v[k])))])))
-  $('monthTable').replaceChildren(row(['', ...Array.from({ length: 12 }, (_, i) => i + 1), '全年'], 'th'), ...part.map(([y, v]) => el('tr', [el('td', y), ...Array.from({ length: 12 }, (_, i) => { const m = months.get(`${y}-${String(i + 1).padStart(2, '0')}`); return m ? heat(m[0], 0.12, num(Math.round(m[0] * 100) || 0, 0)) : el('td', '') }), heat(v[0], 0.4, num(Math.round(v[0] * 100) || 0, 0))])))
+  $('monthTable').replaceChildren(row(['', ...Array.from({ length: 12 }, (_, i) => i + 1)], 'th'), ...part.map(([y]) => el('tr', [el('td', y), ...Array.from({ length: 12 }, (_, i) => { const m = months.get(`${y}-${String(i + 1).padStart(2, '0')}`); return m ? heat(m[0], 0.12, num(Math.round(m[0] * 100) || 0, 0)) : el('td', '') })])))
   $('more').textContent = full ? '只看近 12 年' : `显示全部 ${years.length} 年`
 }
 $('more').onclick = () => { full = !full; calendar() }
