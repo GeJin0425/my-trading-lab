@@ -19,6 +19,7 @@
     const ok = Number.isFinite(cash) && cash > 0 && cash <= 1e12
     const money = (v) => (ok ? (cash * v).toLocaleString('zh-CN', { maximumFractionDigits: 0 }) : '—')
     $('holdTitle').textContent = latest ? '现在的仓位' : `${t.dates[i]} 的仓位`
+    $('split').hidden = latest
     $('split').setAttribute('aria-label', t.assets.map((s, k) => `${s.name} ${t.pct(w[k])}`).join('，'))
     $('split').innerHTML = t.assets.map((s, k) => (w[k] > 0.0005 ? `<i style="flex:${w[k]};background:var(--${s.c})"></i>` : '')).join('')
 
@@ -167,7 +168,8 @@
   }
 
   let filter = 'all'
-  let shown = 12
+  const FEW = innerWidth > 760 ? 12 : 5
+  let shown = FEW
   const KINDS = {
     all: () => true,
     month: (x) => x.why.includes('月底定仓'),
@@ -182,16 +184,16 @@
     $('tradeTitle').textContent = `一共调了 ${DATA.trades.length} 次，平均每年 ${(DATA.trades.length / t.span(0, t.last)).toFixed(0)} 次`
     $('trades').innerHTML = `<thead><tr><th>执行日</th><th class="left">原因</th><th>成长</th><th>红利</th><th>防守</th><th>买卖合计</th></tr></thead><tbody>` +
       rows.slice(0, shown).map((x) => `<tr><td>${x.exec}</td><td class="left">${x.why.join('；')}</td>${cell(t.growth(x.before), t.growth(x.after))}${cell(x.before[2], x.after[2])}${cell(t.guard(x.before), t.guard(x.after))}<td>${t.pct(x.turnover, 0)}</td></tr>`).join('') + '</tbody>'
-    $('more').hidden = rows.length <= 12
-    $('more').textContent = shown > 12 ? '收起' : `显示全部 ${rows.length} 次`
+    $('more').hidden = rows.length <= FEW
+    $('more').textContent = shown > FEW ? '收起' : `显示全部 ${rows.length} 次`
     $('more').onclick = () => {
-      shown = shown > 12 ? 12 : Infinity
+      shown = shown > FEW ? FEW : Infinity
       ledger()
     }
     $('kinds').onclick = (e) => {
       if (!e.target.dataset.k) return
       filter = e.target.dataset.k
-      shown = 12
+      shown = FEW
       ledger()
     }
     $('plans').innerHTML = `<thead><tr><th>收盘日</th><th class="left">为什么算</th><th>按波动分到</th><th>站上均线</th><th>组合波动</th><th>减仓后保留</th><th>成长目标</th><th>红利预算</th><th>结果</th></tr></thead><tbody>` +

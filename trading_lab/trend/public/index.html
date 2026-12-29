@@ -8,12 +8,14 @@
       name="description"
       content="CR18 趋势版模拟看板：年化收益、最大回撤、当前仓位、离下次买卖多远和每次调仓。对照中证红利和沪深 300 全收益。历史模拟，不连接券商。"
     />
+    <meta name="theme-color" content="#a3281b" />
     <link rel="icon" href="mark.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="style.css" />
     <script>
+      const root = document.documentElement
+      root.dataset.theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
       try {
-        const saved = localStorage.getItem('trend-theme')
-        if (saved) document.documentElement.dataset.theme = saved
+        root.dataset.theme = localStorage.getItem('trend-theme') || root.dataset.theme
       } catch {}
     </script>
     <script defer src="data.js"></script>
@@ -23,25 +25,41 @@
   </head>
   <body>
     <a class="skip" href="#main">跳至内容</a>
-    <header class="wrap top">
-      <h1>CR18<span>中国轮动</span></h1>
-      <nav aria-label="本页分区">
-        <a href="#holding">仓位</a><a href="#signals">信号</a><a href="#returns">收益</a
-        ><a href="#ledger">调仓</a><a href="#guide">规则</a>
-      </nav>
-      <nav aria-label="其他策略和显示">
-        <a href="ur30/">UR30</a><a href="gr50/">GR50</a><button id="theme" type="button">深浅色</button>
-      </nav>
+    <div class="field bar" id="bar">
+      <div class="wrap top">
+        <h1 class="brand"><b>CR18</b> 中国轮动</h1>
+        <nav class="parts" aria-label="本页分区">
+          <a href="#overview">净值</a><a href="#holding">仓位</a><a href="#signals">信号</a><a href="#returns">收益</a
+          ><a href="#ledger">调仓</a><a href="#guide">规则</a>
+        </nav>
+        <nav aria-label="其他策略和显示">
+          <a href="ur30/">UR30</a><a href="gr50/">GR50</a><button id="theme" type="button"></button>
+        </nav>
+      </div>
+    </div>
+    <header class="field" id="top">
+      <svg class="engraving" id="engraving" viewBox="-490 -490 980 980" aria-hidden="true"></svg>
+      <div class="wrap">
+        <noscript>请启用 JavaScript 以加载数据。</noscript>
+        <p id="error" role="alert" hidden></p>
+        <div class="lead">
+          <div>
+            <p class="heroLabel" id="heroLabel"></p>
+            <p class="hero" id="hero"></p>
+            <p class="heroNote" id="heroNote"></p>
+          </div>
+          <table class="matrix" id="score"></table>
+        </div>
+      </div>
     </header>
 
-    <main class="wrap" id="main">
-      <p class="lede">红利是底仓，成长走强才上车，市场太颠就减仓。<span id="asof"></span></p>
-      <noscript>请启用 JavaScript 以加载数据。</noscript>
-      <p id="error" role="alert" hidden></p>
+    <main id="main">
+      <div class="band" id="band" role="img"></div>
+      <div class="wrap">
+      <div class="lands" id="lands"></div>
       <div id="next"></div>
 
-      <section id="overview" aria-label="年化收益和净值">
-        <table id="score"></table>
+      <section id="overview" aria-label="净值和回撤">
         <div class="title">
           <h2 id="navTitle"></h2>
           <div class="pick" id="plots" role="group" aria-label="图表内容">
@@ -50,9 +68,12 @@
         </div>
         <p class="note" id="period"></p>
         <div class="plot tall" id="navPlot"></div>
-        <h3>回撤</h3>
+        <h2 class="small">离最高点跌了多少</h2>
         <div class="plot low" id="ddPlot"></div>
-        <p class="note" id="picked"></p>
+        <div class="risk">
+          <p class="note" id="picked"></p>
+          <table id="stats"></table>
+        </div>
       </section>
 
       <section id="holding">
@@ -66,7 +87,7 @@
             </span>
           </div>
         </div>
-        <div class="split" id="split" role="img"></div>
+        <div class="split" id="split" role="img" hidden></div>
         <div class="buckets" id="buckets"></div>
         <p class="note" id="holdNote"></p>
       </section>
@@ -89,6 +110,7 @@
           </div>
           <div class="scroll"><table class="heat" id="heat"></table></div>
         </details>
+        <details class="fold"><summary>分段成绩，拿多久才容易跑赢</summary>
         <div class="pair tables">
           <div>
             <h2>分段成绩</h2>
@@ -101,12 +123,14 @@
             <div class="scroll"><table id="hold"></table></div>
           </div>
         </div>
+        </details>
       </section>
 
       <section id="weights">
         <div class="title"><h2>仓位怎么变</h2><p>时间范围跟随最上面的选择。</p></div>
         <div class="legend" id="weightLegend"></div>
         <div class="plot mid" id="weightPlot"></div>
+        <details class="fold" id="signalFold"><summary>成长信号和红利信号的历史</summary>
         <div class="pair">
           <div>
             <h2>成长信号</h2>
@@ -119,6 +143,7 @@
             <div class="plot sig" id="devPlot"></div>
           </div>
         </div>
+        </details>
       </section>
 
       <section id="ledger">
@@ -138,42 +163,41 @@
         </details>
       </section>
 
-      <section id="guide" class="pair">
-        <div>
-          <h2>规则</h2>
-          <dl>
-            <dt>按波动分钱</dt>
-            <dd>每月最后一个交易日收盘，比较创业板和中证红利过去 120 个交易日的波动，谁波动大谁少拿。成长通常分到三成左右。</dd>
-            <dt>成长过趋势关</dt>
-            <dd>创业板站上 120、200、300 日均线里的几条，成长就拿三分之几，没拿的给红利。成长里创业板和科创50 各一半。</dd>
-            <dt>太颠就减仓</dt>
-            <dd>组合年化波动超过 18%，整体按比例减，减下来的去防守。</dd>
-            <dt>提前定仓</dt>
-            <dd>还没站满三条线时，创业板 5 天涨幅超过平时 5 天波动的 3 倍，算急涨。急涨，或者刚站满三条线，当天收盘就重算一次。急涨后的 60 个交易日，成长按站满来拿，跌回起涨点作废。</dd>
-            <dt>红利分两半</dt>
-            <dd>一半一直拿着。另一半每天收盘看 510880：比 250 日均线低 2.5% 以上，或 RSI 低于 30，买入；高出 6%，卖出；卖出后又涨 10%，认错买回；买回后从最高点回落 10%，再卖出。</dd>
-            <dt>防守</dt>
-            <dd>十年国债最多占总资产 20%，其余放货币基金。</dd>
-            <dt>成交</dt>
-            <dd>收盘出信号，下一个交易日收盘成交。目标变动不到 3 个百分点就不动。</dd>
-          </dl>
-        </div>
-        <div>
-          <h2>看数字前要知道</h2>
-          <ul>
-            <li>往后按每年比红利多 1 到 2 个点来想，也可能没有。规则是在历史里反复比较后选的，把 17 个参数随机抖动 400 次，年化的中间水平是 15.5%，现在这组偏幸运。</li>
-            <li>两条提前定仓的规则，是看过 2024 年 9 月的行情以后加的。换到 16 组别的指数搭配上，12 组变好；换成 12 个 A 股行业，只有 5 个变好。把它当保险看。</li>
-            <li>换个环境不一定跑赢。6 组没调过参数的数据里，只有 2 组跑赢红利，但 6 组的最大回撤都小四到五成。</li>
-            <li>最难受的是红利一路暴涨。2014 到 2015 年，它比红利落后过 23%。</li>
-            <li>指数都含分红，单边费用 0.1%，没算基金费、税和滑点。基准不扣费用。科创50 从 2020 年 7 月底加入，之前成长全是创业板。</li>
-            <li>510880 只用来发信号，红利收益按中证红利算。</li>
-            <li>行情来自国证、中证、腾讯和新浪，每个工作日自动更新三次，对不上就停在上一次的数据。</li>
-            <li>历史模拟不代表未来收益。不连接券商，不下单，不构成投资建议。</li>
-          </ul>
-          <p><button type="button" class="more" id="export">下载每日净值、仓位和信号（CSV）</button></p>
-        </div>
+      <section id="guide">
+        <h2>规则</h2>
+        <details class="fold"><summary>七条规则</summary>
+          <ol class="rules">
+            <li><b>按波动分钱</b><p>每月最后一个交易日收盘，比较创业板和中证红利过去 120 个交易日的波动，谁波动大谁少拿。成长通常分到三成左右。</p></li>
+            <li><b>成长过趋势关</b><p>创业板站上 120、200、300 日均线里的几条，成长就拿三分之几，没拿的给红利。成长里创业板和科创50 各一半。</p></li>
+            <li><b>太颠就减仓</b><p>组合年化波动超过 18%，整体按比例减，减下来的去防守。</p></li>
+            <li><b>提前定仓</b><p>还没站满三条线时，创业板 5 天涨幅超过平时 5 天波动的 3 倍，算急涨。急涨，或者刚站满三条线，当天收盘就重算一次。急涨后的 60 个交易日，成长按站满来拿，跌回起涨点作废。</p></li>
+            <li><b>红利分两半</b><p>一半一直拿着。另一半每天收盘看 510880：比 250 日均线低 2.5% 以上，或 RSI 低于 30，买入；高出 6%，卖出；卖出后又涨 10%，认错买回；买回后从最高点回落 10%，再卖出。</p></li>
+            <li><b>防守</b><p>十年国债最多占总资产 20%，其余放货币基金。</p></li>
+            <li><b>成交</b><p>收盘出信号，下一个交易日收盘成交。目标变动不到 3 个百分点就不动。</p></li>
+          </ol>
+        </details>
       </section>
+      </div>
     </main>
+    <footer class="field">
+      <div class="wrap">
+        <h2>看数字前要知道</h2>
+        <p class="lede">2026-12-28 及以前都是回测，规则是看着这段历史选出来的，实际效果要打折看。不构成投资建议。</p>
+        <details class="fold"><summary>逐条说明</summary>
+          <ul>
+            <li><b>往后的收益要打折想</b><p>往后按每年比红利多 1 到 2 个点来想，也可能没有。规则是在历史里反复比较后选的，把 17 个参数随机抖动 400 次，年化的中间水平是 15.5%，现在这组偏幸运。</p></li>
+            <li><b>提前定仓当保险看</b><p>两条提前定仓的规则，是看过 2024 年 9 月的行情以后加的。换到 16 组别的指数搭配上，12 组变好；换成 12 个 A 股行业，只有 5 个变好。把它当保险看。</p></li>
+            <li><b>换个环境不一定跑赢</b><p>换个环境不一定跑赢。6 组没调过参数的数据里，只有 2 组跑赢红利，但 6 组的最大回撤都小四到五成。</p></li>
+            <li><b>最难受的时候</b><p>最难受的是红利一路暴涨。2014 到 2015 年，它比红利落后过 23%。</p></li>
+            <li><b>成本和口径</b><p>指数都含分红，单边费用 0.1%，没算基金费、税和滑点。基准不扣费用。科创50 从 2020 年 7 月底加入，之前成长全是创业板。</p></li>
+            <li><b>510880 只发信号</b><p>510880 只用来发信号，红利收益按中证红利算。</p></li>
+            <li><b>数据从哪来</b><p>行情来自国证、中证、腾讯和新浪，每个工作日自动更新三次，对不上就停在上一次的数据。</p></li>
+            <li><b>只是模拟</b><p>历史模拟不代表未来收益。不连接券商，不下单，不构成投资建议。</p></li>
+          </ul>
+        </details>
+        <p><button type="button" class="more" id="export">下载每日净值、仓位和信号（CSV）</button></p>
+      </div>
+    </footer>
     <div id="toast" role="status" hidden></div>
   </body>
 </html>

@@ -108,6 +108,7 @@
       }
     } else {
       for (const r of refs) html += `<path d="M${L} ${y(r.v)}H${R}" stroke="var(--muted)" stroke-dasharray="5 4"/>`
+      for (const s of lines.filter((l) => l.area)) html += `<path d="M${L} ${y(0)}${join(keep.map((i) => [at[i], y(s.v[i])])).replace('M', 'L')}L${R} ${y(0)}Z" fill="${tone(s.c)}" fill-opacity=".14"/>`
       for (const s of [...lines].reverse())
         html += `<path d="${join(keep.map((i) => [at[i], y(s.v[i])]))}" fill="none" stroke="${tone(s.c)}" stroke-width="${s.w ?? 1.5}" stroke-linejoin="round"/>`
       for (const m of marks)
