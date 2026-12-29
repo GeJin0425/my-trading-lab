@@ -120,6 +120,12 @@ class Feed(unittest.TestCase):
         shown = [r[0] for r in json.loads(text[len("window.GR50="):-2])["days"]]
         self.assertEqual([d for d in shown if d <= S.BASE], [d for d in SLEEVE if S.START <= d <= S.BASE])
 
+    def test_value_benchmark_is_buy_and_hold(self):
+        text = (S.ROOT / "public" / "data.js").read_text(encoding="utf-8")
+        shown = {r[0]: r for r in json.loads(text[len("window.GR50="):-2])["days"]}
+        for day in (S.START, "2020-01-02", S.BASE):
+            self.assertAlmostEqual(shown[day][2], ROWS[day]["val"] / ROWS[S.START]["val"], 4)
+
     def test_position(self):
         inner, goal, held = (0, 0, .5, .2, .3), (.25, .25, .5), dict(w=(.2, .2, .6))
         for act, first, dividend in ((True, .25, .25), (False, .2, .3)):

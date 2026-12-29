@@ -27,7 +27,7 @@ from ur30.live import fetch_csv  # noqa: E402
 from ur30.strategy import align_rates, confirmed_bear  # noqa: E402
 
 VERSION = "1.1"
-FORMAT = 5  # data.js 的内容格式有变化就加一，发布流程据此判断旧数据还能不能用
+FORMAT = 6  # data.js 的内容格式有变化就加一，发布流程据此判断旧数据还能不能用
 TREND = S.ROOT.parent / "trend"
 # 回测用 513100、513500 和价值100全收益指数，因为它们历史最长；模拟账户从建仓起用下面这三只。
 CODES = {"纳指": "sz159632", "标普": "sh513650", "创业板": "sz159915", "科创50": "sh588000",
@@ -202,8 +202,9 @@ def payload(records, sig, prices):
     joined = past + [dict(x, nav=x["nav"] * past[-1]["nav"]) for x in account[1:]]
     first = rows[S.START]
     dividend = dict(zip(market.dates, market.dividend))
-    series = [[x["nav"] for x in joined], [dividend[x["day"]] / dividend[S.START] for x in joined], [rows[x["day"]]["csi"] / first["csi"] for x in joined],
-              [rows[x["day"]]["spx"] / first["spx"] for x in joined]]
+    # 顺序和网页的 LINES 一致：GR50、价值100、中证红利、沪深300、标普500。价值100 是一直拿着不择时，正式运行后用 159263 的价格。
+    held = lambda k: [rows[x["day"]][k] / first[k] for x in joined]  # noqa: E731
+    series = [[x["nav"] for x in joined], held("val"), [dividend[x["day"]] / dividend[S.START] for x in joined], held("csi"), held("spx")]
     falls = [drawdown(s) for s in series]
     out = []
     for i, x in enumerate(joined):
@@ -238,7 +239,7 @@ def payload(records, sig, prices):
         "years": [[y, *(r4(q[b] / q[a] - 1) for q in series)] for y, a, b in zip(years, marks, marks[1:])],
         "backtest": [[r4(v) for v in S.summary(q[:len(past)], [p["day"] for p in past])] for q in series],
         "account": {"nav": r4(mine["nav"]), "invested": mine["invested"],
-                    "div": r4(dividend[asof] / dividend[S.BASE]),
+                    "val": r4(rows[asof]["val"] / rows[S.BASE]["val"]), "div": r4(dividend[asof] / dividend[S.BASE]),
                     "csi": r4(rows[asof]["csi"] / rows[S.BASE]["csi"]), "spx": r4(rows[asof]["spx"] / rows[S.BASE]["spx"])},
         "signal": {"lever": r4(x), "parts": [r4(v) for v in piece], "vol": r4(s["vol"]), "spread": r4(s["spread"]),
                    "y2": r4(s["y2"]), "ff": r4(s["ff"]), "bear": bool(s["bear"]), "close": r4(s["close"]),

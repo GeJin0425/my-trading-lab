@@ -14,7 +14,8 @@ const money = v => Math.round(v).toLocaleString('en-US')
 const store = { get(k) { try { return localStorage.getItem(k) } catch { return null } }, set(k, v) { try { localStorage.setItem(k, v) } catch { /* 隐私模式 */ } } }
 const KEYS = ['nq', 'sp', 'cy', 'kc', 'hl', 'bond', 'cash']
 const FULL = ['纳指 ETF', '标普 ETF', '创业板', '科创50', '价值100', '十年国债', '货币基金']
-const LINES = [['GR50', 'gr', 2.6], ['中证红利', 'hlx', 1.5], ['沪深300', 'csi', 1.5], ['标普500', 'spx', 1.5]]
+const LINES = [['GR50', 'gr', 2.6], ['价值100', 'hl', 1.5], ['中证红利', 'hlx', 1.5], ['沪深300', 'csi', 1.5], ['标普500', 'spx', 1.5]]
+const N = LINES.length, OTHERS = LINES.map((_, k) => k).slice(1), DIV = 2 // 首屏那句话里比的是中证红利
 const { signal: s, position: t, china: c, account: acc } = D
 const goal = t.weights
 // 日期、“价值100”、“标普 25%”这类词不拆到两行
@@ -25,7 +26,7 @@ const tidy = node => {
   list.forEach(n => { const parts = n.data.split(WHOLE); if (parts.length > 1) n.replaceWith(...parts.map((x, i) => i % 2 ? el('span', x, { class: 'nb' }) : x)) })
 }
 const row = (cells, tag = 'td') => el('tr', cells.map(x => el(tag, x)))
-const rows = D.days.map(r => ({ d: r[0], nav: r.slice(1, 5), w: r.slice(9, 16), x: r[16] }))
+const rows = D.days.map(r => ({ d: r[0], nav: r.slice(1, 1 + N), w: r.slice(1 + 2 * N, 8 + 2 * N), x: r[8 + 2 * N] }))
 const time = d => Date.parse(d + 'T00:00:00Z')
 
 // 时间范围。起点取那一天或之前最近的一个收盘。
@@ -75,7 +76,7 @@ function score() {
   const big = num((one ? a.total : a.year) * 100, 1)
   $('hero').className = big.length > 4 ? 'hero long' : 'hero'
   $('hero').replaceChildren(big, el('small', '%'))
-  $('heroNote').replaceChildren('1 万元变成 ', el('b', money(1e4 * (1 + a.total))), ` 元，同期中证红利是 ${money(1e4 * (1 + m[1].total))} 元。`, el('br'), `中途最多跌过 ${pct(-a.dd)}，中证红利跌过 ${pct(-m[1].dd)}。`)
+  $('heroNote').replaceChildren('1 万元变成 ', el('b', money(1e4 * (1 + a.total))), ` 元，同期中证红利是 ${money(1e4 * (1 + m[DIV].total))} 元。`, el('br'), `中途最多跌过 ${pct(-a.dd)}，中证红利跌过 ${pct(-m[DIV].dd)}。`)
   $('stats').replaceChildren(el('caption', el('span', '比较基准')), row(['', ...LINES.map((l, k) => [key(k), l[0]])], 'th'),
     row(['最大回撤', ...m.map(x => pct(x.dd))]), row(['波动', ...m.map(x => pct(x.vol))]), row(['收益回撤比', ...m.map(x => one || !x.dd ? '—' : num(x.year / -x.dd, 2))]))
   $('period').replaceChildren(el('span', first), ' 至 ', el('span', last), `。${first >= D.base ? '这段是模拟账户。' : last > D.base ? `${D.base} 及以前是回测，应打折看。` : '全部是回测，应打折看。'}${first < REVISED ? '价值100 在 2024 年 10 月以前的走势是倒推的。' : ''}`)
@@ -83,7 +84,7 @@ function score() {
 }
 if (rows.length - live > 5) { $('since').hidden = false; $('since').onclick = () => { pick = pick < 0 ? 0 : -1; draw() } }
 $('account').textContent = acc.invested
-  ? `模拟账户从 ${D.base} 起累计 ${signed(acc.nav - 1, 2)}，同期中证红利 ${signed(acc.div - 1, 2)}，沪深300 ${signed(acc.csi - 1, 2)}，标普500 ${signed(acc.spx - 1, 2)}。`
+  ? `模拟账户从 ${D.base} 起累计 ${signed(acc.nav - 1, 2)}，同期价值100 ${signed(acc.val - 1, 2)}，中证红利 ${signed(acc.div - 1, 2)}，沪深300 ${signed(acc.csi - 1, 2)}，标普500 ${signed(acc.spx - 1, 2)}。`
   : `${D.next} 是正式运行第一天。`
 const age = (Date.now() - Date.parse(D.asof + 'T08:00:00Z')) / 864e5
 $('account').prepend(D.asof === D.usAsof ? `A 股、美股都到 ${D.asof} 收盘。` : `A 股到 ${D.asof} 收盘，美股到 ${D.usAsof}。`)
@@ -229,9 +230,9 @@ function pointer(g, read, dots) {
 const item = (color, name, value) => el('span', [el('i', null, { style: `background:var(--${color})` }), name + ' ', el('b', value)])
 const readNav = i => $('readout').replaceChildren(el('span', view[i].d), ...LINES.map((l, k) => item(l[1], l[0], (view[i].nav[k] / base[k]).toFixed(pick < 0 ? 3 : 2))))
 // 回撤图只画 GR50 和选中的一条基准
-let versus = [1, 2, 3].includes(+store.get('gr50-versus')) ? +store.get('gr50-versus') : 1
+let versus = Math.max(1, LINES.findIndex(l => l[0] === store.get('gr50-versus')))
 const readDd = i => $('ddRead').replaceChildren(el('span', view[i].d), ...[0, versus].map(k => item(LINES[k][1], LINES[k][0], pct(dd[i][k]))))
-const rivals = () => $('versus').replaceChildren(el('span', '对比'), ...[1, 2, 3].map(k => { const b = el('button', LINES[k][0], { type: 'button', 'aria-pressed': k === versus }); b.onclick = () => { versus = k; store.set('gr50-versus', String(k)); draw(); $('versus').querySelector('[aria-pressed=true]').focus({ preventScroll: true }) }; return b }))
+const rivals = () => $('versus').replaceChildren(el('span', '对比'), ...OTHERS.map(k => { const b = el('button', LINES[k][0], { type: 'button', 'aria-pressed': k === versus }); b.onclick = () => { versus = k; store.set('gr50-versus', LINES[k][0]); draw(); $('versus').querySelector('[aria-pressed=true]').focus({ preventScroll: true }) }; return b }))
 let TAIL = 66 // 右边留给线名
 function drawNav() {
   const H = small() ? 330 : 440, val = r => r.nav.map((v, k) => v / base[k]), all = view.flatMap(val), lo = Math.min(...all) * 0.96, hi = Math.max(...all) * 1.04
@@ -245,13 +246,13 @@ function drawNav() {
   }
   const end = val(view[view.length - 1])
   const g = frame($('navPlot'), H, '净值，起点为 1，对数坐标。期末 ' + LINES.map((l, k) => `${l[0]} ${end[k].toFixed(2)}`).join('，'), ticks, y, v => v, TAIL)
-  ;[3, 2, 1, 0].forEach(k => g.add('path', { d: path(view.map(r => [g.x(r.d), y(r.nav[k] / base[k])])), fill: 'none', stroke: `var(--${LINES[k][1]})`, 'stroke-width': LINES[k][2] * (small() ? 0.78 : 1), 'stroke-linejoin': 'round' }))
+  ;[...OTHERS].reverse().concat(0).forEach(k => g.add('path', { d: path(view.map(r => [g.x(r.d), y(r.nav[k] / base[k])])), fill: 'none', stroke: `var(--${LINES[k][1]})`, 'stroke-width': LINES[k][2] * (small() ? 0.78 : 1), 'stroke-linejoin': 'round' }))
   if (view[view.length - 1].d > D.base && view[0].d < D.base) g.add('line', { x1: g.x(D.base), x2: g.x(D.base), y1: 6, y2: H - 22, stroke: 'var(--warn)', 'stroke-dasharray': '4 4' }), g.add('text', { x: g.x(D.base) - 6, y: H - 30, 'text-anchor': 'end', class: 'live' }, '上线')
   // 线尾写名字，太近就上下错开
   const tags = LINES.map((l, k) => ({ k, y: y(end[k]) + 4 })).sort((p, q) => p.y - q.y)
   tags.forEach((q, i) => { if (i) q.y = Math.max(q.y, tags[i - 1].y + 17) })
-  const over = tags[3].y - (H - 26)
-  if (over > 0) tags.forEach((q, i) => { q.y = Math.min(q.y, H - 26 - (3 - i) * 17) })
+  const over = tags[N - 1].y - (H - 26)
+  if (over > 0) tags.forEach((q, i) => { q.y = Math.min(q.y, H - 26 - (N - 1 - i) * 17) })
   tags.forEach(q => g.add('text', { x: g.W - g.R + 8, y: q.y, class: 'end', 'font-weight': q.k ? 400 : 700 }, LINES[q.k][0]))
   return [g, readNav, i => LINES.map((l, k) => [y(view[i].nav[k] / base[k]), l[1]])]
 }
@@ -315,8 +316,8 @@ addEventListener('resize', () => { if ($('navPlot').clientWidth !== width) draw(
 // 每年、每月收益。红涨绿跌，颜色深浅按幅度。
 const heat = (v, full, text) => el('td', text, { style: `background:rgba(var(--${v >= 0 ? 'up' : 'down'}),${(Math.min(1, Math.abs(v) / full) * 0.42).toFixed(3)})` })
 $('yearTable').replaceChildren(el('caption', el('span', '比较基准')), row(['', ...LINES.map(l => l[0])], 'th'), ...D.years.slice().reverse().map(y => el('tr', [el('td', y[0]), ...y.slice(1).map(v => heat(v, 0.4, signed(v)))])))
-const beat = k => D.years.filter(y => y[1] > y[k]).length
-$('wins').textContent = `${D.years.length} 年里，GR50 跑赢中证红利 ${beat(2)} 年、沪深300 ${beat(3)} 年、标普500 ${beat(4)} 年。`
+const beat = k => `${LINES[k][0]} ${D.years.filter(y => y[1] > y[k + 1]).length} 年`
+$('wins').textContent = `${D.years.length} 年里，GR50 跑赢${OTHERS.map(beat).join('、')}。`
 tidy($('wins'))
 const ends = {}
 rows.forEach(r => { ends[r.d.slice(0, 7)] = r.nav[0] })
