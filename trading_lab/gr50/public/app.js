@@ -14,8 +14,11 @@ const money = v => Math.round(v).toLocaleString('en-US')
 const store = { get(k) { try { return localStorage.getItem(k) } catch { return null } }, set(k, v) { try { localStorage.setItem(k, v) } catch { /* 隐私模式 */ } } }
 const KEYS = ['nq', 'sp', 'cy', 'kc', 'hl', 'bond', 'cash']
 const FULL = ['纳指 ETF', '标普 ETF', '创业板', '科创50', '价值100', '十年国债', '货币基金']
-const LINES = [['GR50', 'gr', 2.6], ['价值100', 'hl', 1.5], ['中证红利', 'hlx', 1.5], ['沪深300', 'csi', 1.5], ['标普500', 'spx', 1.5]]
-const N = LINES.length, OTHERS = LINES.map((_, k) => k).slice(1), DIV = 2 // 首屏那句话里比的是中证红利
+// 净值图只有 GR50 和价值100 有颜色，其余是灰线，点名字点亮其中一条
+const LINES = [['GR50', 'line', 2.6], ['价值100', 'hl', 1.8], ['中证红利', 'mute', 1.2], ['沪深300', 'mute', 1.2], ['标普500', 'mute', 1.2]]
+let lit = 0
+const hue = k => k && k === lit ? 'lit' : LINES[k][1]
+const N = LINES.length, OTHERS = LINES.map((_, k) => k).slice(1), RIVAL = 1 // 首屏那句话里比的是价值100
 const { signal: s, position: t, china: c, account: acc } = D
 const goal = t.weights
 // 日期、“价值100”、“标普 25%”这类词不拆到两行
@@ -51,7 +54,7 @@ function measure(from) {
   })
 }
 const ALL = RANGES.map(r => measure(r[1]))
-const key = k => el('span', null, { class: 'key', style: `background:var(--${LINES[k][1]})` })
+const key = k => el('span', null, { class: 'key', style: `background:var(--${hue(k)})` })
 function matrix() {
   const head = el('tr', [el('th', ''), ...RANGES.map(([name], i) => { const b = el('button', name, { type: 'button', 'aria-pressed': i === pick }); b.onclick = () => choose(i, 'matrix'); return el('th', b, i === pick ? { class: 'on' } : {}) })])
   $('matrix').replaceChildren(head, ...LINES.map((l, k) => el('tr', [el('td', [...(k === 1 ? [el('small', '比较基准', { class: 'vs' })] : []), key(k), l[0]]), ...ALL.map((m, i) => el('td', k ? pct(m[k].year) : [num(m[0].year * 100, 1), el('small', '%')], i === pick ? { class: 'on' } : {}))])))
@@ -76,7 +79,7 @@ function score() {
   const big = num((one ? a.total : a.year) * 100, 1)
   $('hero').className = big.length > 4 ? 'hero long' : 'hero'
   $('hero').replaceChildren(big, el('small', '%'))
-  $('heroNote').replaceChildren('1 万元变成 ', el('b', money(1e4 * (1 + a.total))), ` 元，同期中证红利是 ${money(1e4 * (1 + m[DIV].total))} 元。`, el('br'), `中途最多跌过 ${pct(-a.dd)}，中证红利跌过 ${pct(-m[DIV].dd)}。`)
+  $('heroNote').replaceChildren('1 万元变成 ', el('b', money(1e4 * (1 + a.total))), ` 元，同期价值100 是 ${money(1e4 * (1 + m[RIVAL].total))} 元。`, el('br'), `中途最多跌过 ${pct(-a.dd)}，价值100 跌过 ${pct(-m[RIVAL].dd)}。`)
   $('stats').replaceChildren(el('caption', el('span', '比较基准')), row(['', ...LINES.map((l, k) => [key(k), l[0]])], 'th'),
     row(['最大回撤', ...m.map(x => pct(x.dd))]), row(['波动', ...m.map(x => pct(x.vol))]), row(['收益回撤比', ...m.map(x => one || !x.dd ? '—' : num(x.year / -x.dd, 2))]))
   $('period').replaceChildren(el('span', first), ' 至 ', el('span', last), `。${first >= D.base ? '这段是模拟账户。' : last > D.base ? `${D.base} 及以前是回测，应打折看。` : '全部是回测，应打折看。'}${first < REVISED ? '价值100 在 2024 年 10 月以前的走势是倒推的。' : ''}`)
@@ -97,13 +100,10 @@ $('change').textContent = (!t.before ? '' : t.changed && moved.length ? '和上�
 const us = goal[0] + goal[1], SHORT = ['纳指', '标普', '创业板', '科创50', '价值100', '国债', '货币']
 $('usShare').textContent = pct(us, 0)
 $('cnShare').textContent = pct(1 - us, 0)
-goal.forEach((v, i) => { if (i === 2 && us >= 0.0005) $('split').append(el('i', null, { class: 'gap' })); if (v >= 0.0005) $('split').append(el('i', el('span', SHORT[i]), { class: KEYS[i], style: `flex:${v} 0 0;background:var(--${KEYS[i]})` })) })
+goal.forEach((v, i) => { if (i === 2 && us >= 0.0005) $('split').append(el('i', null, { class: 'gap' })); if (v >= 0.0005) $('split').append(el('i', el('span', [SHORT[i] + ' ', el('b', pct(v, 0))]), { class: KEYS[i], style: `flex:${v} 0 0;background:var(--${KEYS[i]})` })) })
 $('split').setAttribute('aria-label', '仓位：' + goal.map((v, i) => `${FULL[i]} ${pct(v)}`).join('，'))
 // 色块够宽才写名字
 const names = () => $('split').querySelectorAll('span').forEach(x => { x.style.visibility = x.offsetLeft + x.offsetWidth + 2 > x.parentNode.clientWidth ? 'hidden' : '' })
-// 首屏的小色带，点一下到完整的仓位
-$('now').append(el('span', '现在的仓位'), el('span', goal.map((v, i) => v >= 0.0005 ? el('i', null, { style: `flex:${v} 0 0;background:var(--${KEYS[i]})` }) : '').filter(Boolean), { class: 'strip' }),
-  el('span', goal.map((v, i) => v >= 0.0005 ? el('span', [SHORT[i] + ' ', el('b', pct(v, 0))]) : '').filter(Boolean), { class: 'list' }))
 const LOT = 100
 function holdings() {
   const text = $('capital').value.replace(/[,，\s]/g, ''), total = Number(text)
@@ -209,7 +209,7 @@ function scrub(...plots) {
 function pointer(g, read, dots) {
   // 底下垫一条浅线，竖线压在深色块上也看得见
   const halo = g.add('line', { y1: 4, y2: g.H - 22, stroke: dots ? 'none' : 'var(--paper)', 'stroke-width': 3.5, visibility: 'hidden' })
-  const points = dots ? dots(0).map(([, color]) => g.add('circle', { r: 3.6, fill: `var(--${color})`, stroke: 'var(--wine)', 'stroke-width': 1.5, visibility: 'hidden' })) : []
+  const points = dots ? dots(0).map(([, color]) => g.add('circle', { r: 3.6, fill: `var(--${color})`, stroke: 'var(--paper)', 'stroke-width': 1.5, visibility: 'hidden' })) : []
   const mark = g.add('line', { y1: 4, y2: g.H - 22, stroke: 'var(--ink)', 'stroke-opacity': dots ? 0.55 : 1, visibility: 'hidden' }), xs = view.map(r => g.x(r.d))
   const show = i => {
     ;[halo, mark, ...points].forEach(n => n.setAttribute('visibility', i < 0 ? 'hidden' : 'visible'))
@@ -228,11 +228,18 @@ function pointer(g, read, dots) {
   return show
 }
 const item = (color, name, value) => el('span', [el('i', null, { style: `background:var(--${color})` }), name + ' ', el('b', value)])
-const readNav = i => $('readout').replaceChildren(el('span', view[i].d), ...LINES.map((l, k) => item(l[1], l[0], (view[i].nav[k] / base[k]).toFixed(pick < 0 ? 3 : 2))))
-// 回撤图只画 GR50 和选中的一条基准
-let versus = Math.max(1, LINES.findIndex(l => l[0] === store.get('gr50-versus')))
-const readDd = i => $('ddRead').replaceChildren(el('span', view[i].d), ...[0, versus].map(k => item(LINES[k][1], LINES[k][0], pct(dd[i][k]))))
-const rivals = () => $('versus').replaceChildren(el('span', '对比'), ...OTHERS.map(k => { const b = el('button', LINES[k][0], { type: 'button', 'aria-pressed': k === versus }); b.onclick = () => { versus = k; store.set('gr50-versus', LINES[k][0]); draw(); $('versus').querySelector('[aria-pressed=true]').focus({ preventScroll: true }) }; return b }))
+const light = k => { lit = lit === k ? 0 : k; draw() }
+const readNav = i => $('readout').replaceChildren(el('span', view[i].d), ...LINES.map((l, k) => {
+  const n = item(hue(k), l[0], (view[i].nav[k] / base[k]).toFixed(pick < 0 ? 3 : 2))
+  if (LINES[k][1] !== 'mute') return n
+  n.className = 'tap'; n.tabIndex = 0; n.setAttribute('role', 'button'); n.setAttribute('aria-pressed', k === lit); n.title = '点亮这条线'
+  n.onclick = () => light(k)
+  n.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); light(k); $('readout').children[k + 1].focus() } }
+  return n
+}))
+// 回撤图画 GR50 和一条基准：平时是价值100，点亮了别的就换成它
+let versus = 1
+const readDd = i => $('ddRead').replaceChildren(el('span', view[i].d), ...[0, versus].map(k => item(hue(k), LINES[k][0], pct(dd[i][k]))))
 let TAIL = 66 // 右边留给线名
 function drawNav() {
   const H = small() ? 330 : 440, val = r => r.nav.map((v, k) => v / base[k]), all = view.flatMap(val), lo = Math.min(...all) * 0.96, hi = Math.max(...all) * 1.04
@@ -246,15 +253,15 @@ function drawNav() {
   }
   const end = val(view[view.length - 1])
   const g = frame($('navPlot'), H, '净值，起点为 1，对数坐标。期末 ' + LINES.map((l, k) => `${l[0]} ${end[k].toFixed(2)}`).join('，'), ticks, y, v => v, TAIL)
-  ;[...OTHERS].reverse().concat(0).forEach(k => g.add('path', { d: path(view.map(r => [g.x(r.d), y(r.nav[k] / base[k])])), fill: 'none', stroke: `var(--${LINES[k][1]})`, 'stroke-width': LINES[k][2] * (small() ? 0.78 : 1), 'stroke-linejoin': 'round' }))
+  ;[...OTHERS].reverse().sort((a, b) => (a === lit) - (b === lit)).concat(0).forEach(k => g.add('path', { d: path(view.map(r => [g.x(r.d), y(r.nav[k] / base[k])])), fill: 'none', stroke: `var(--${hue(k)})`, 'stroke-width': (k && k === lit ? 1.8 : LINES[k][2]) * (small() ? 0.78 : 1), 'stroke-linejoin': 'round' }))
   if (view[view.length - 1].d > D.base && view[0].d < D.base) g.add('line', { x1: g.x(D.base), x2: g.x(D.base), y1: 6, y2: H - 22, stroke: 'var(--warn)', 'stroke-dasharray': '4 4' }), g.add('text', { x: g.x(D.base) - 6, y: H - 30, 'text-anchor': 'end', class: 'live' }, '上线')
   // 线尾写名字，太近就上下错开
   const tags = LINES.map((l, k) => ({ k, y: y(end[k]) + 4 })).sort((p, q) => p.y - q.y)
   tags.forEach((q, i) => { if (i) q.y = Math.max(q.y, tags[i - 1].y + 17) })
   const over = tags[N - 1].y - (H - 26)
   if (over > 0) tags.forEach((q, i) => { q.y = Math.min(q.y, H - 26 - (N - 1 - i) * 17) })
-  tags.forEach(q => g.add('text', { x: g.W - g.R + 8, y: q.y, class: 'end', 'font-weight': q.k ? 400 : 700 }, LINES[q.k][0]))
-  return [g, readNav, i => LINES.map((l, k) => [y(view[i].nav[k] / base[k]), l[1]])]
+  tags.forEach(q => g.add('text', { x: g.W - g.R + 8, y: q.y, class: hue(q.k) === 'mute' ? 'end dim' : 'end', 'font-weight': q.k ? 400 : 700 }, LINES[q.k][0]))
+  return [g, readNav, i => LINES.map((l, k) => [y(view[i].nav[k] / base[k]), hue(k)])]
 }
 function drawDd() {
   const H = small() ? 176 : 210, pair = [0, versus], lo = Math.min(...dd.flatMap(x => pair.map(k => x[k])), -0.05), step = lo < -0.45 ? 0.2 : lo < -0.2 ? 0.1 : 0.05, y = v => 18 + v / lo * (H - 46), ticks = []
@@ -262,11 +269,11 @@ function drawDd() {
   const g = frame($('ddPlot'), H, '最大回撤：' + pair.map(k => `${LINES[k][0]} ${pct(Math.min(...dd.map(x => x[k])))}`).join('，'), ticks, y, v => pct(v, 0), TAIL)
   const line = k => path(view.map((r, i) => [g.x(r.d), y(dd[i][k])])), under = k => path([[L, y(0)], ...view.map((r, i) => [g.x(r.d), y(dd[i][k])]), [g.W - g.R, y(0)]]) + 'Z'
   // 基准只铺浅色面，GR50 用实线，两条叠在一起也分得清
-  g.add('path', { d: under(versus), fill: `var(--${LINES[versus][1]})`, 'fill-opacity': 0.17 })
-  g.add('path', { d: line(versus), fill: 'none', stroke: `var(--${LINES[versus][1]})`, 'stroke-width': 1.1, 'stroke-opacity': 0.95, 'stroke-linejoin': 'round' })
-  g.add('path', { d: under(0), fill: 'var(--gr)', 'fill-opacity': 0.16 })
-  g.add('path', { d: line(0), fill: 'none', stroke: 'var(--gr)', 'stroke-width': small() ? 1.3 : 1.7, 'stroke-linejoin': 'round' })
-  return [g, readDd, i => pair.map(k => [y(dd[i][k]), LINES[k][1]])]
+  g.add('path', { d: under(versus), fill: `var(--${hue(versus)})`, 'fill-opacity': 0.17 })
+  g.add('path', { d: line(versus), fill: 'none', stroke: `var(--${hue(versus)})`, 'stroke-width': 1.1, 'stroke-opacity': 0.95, 'stroke-linejoin': 'round' })
+  g.add('path', { d: under(0), fill: 'var(--line)', 'fill-opacity': 0.16 })
+  g.add('path', { d: line(0), fill: 'none', stroke: 'var(--line)', 'stroke-width': small() ? 1.3 : 1.7, 'stroke-linejoin': 'round' })
+  return [g, readDd, i => pair.map(k => [y(dd[i][k]), hue(k)])]
 }
 // 平时合成三块，点开看七项
 const GROUPS = [['美股', 'g-us', [0, 1]], ['A 股', 'g-cn', [2, 3, 4]], ['防守', 'g-safe', [5, 6]]]
@@ -300,6 +307,11 @@ function drawLever() {
   g.add('path', { d: path(view.map(r => [g.x(r.d), y(r.x)])), fill: 'none', stroke: 'var(--gr)', 'stroke-width': 1.8, 'stroke-linejoin': 'round' })
   return [g, (i, rest) => { const r = rest ? ahead : view[i]; $('leverRead').replaceChildren(el('span', r.d), el('span', ['倍数 ', el('b', r.x.toFixed(2))])) }]
 }
+// 手机上月度表、倍数、规则和说明先收起，电脑上一直展开
+const phone = matchMedia('(max-width:760px)'), folds = document.querySelectorAll('details')
+const fold = () => folds.forEach(d => { d.open = !phone.matches })
+fold(); phone.addEventListener('change', fold)
+$('leverFold').addEventListener('toggle', () => { if ($('leverFold').open) draw() })
 let width = 0
 function draw() {
   view = rows.slice(pick < 0 ? live : RANGES[pick][1]); base = view[0].nav
@@ -308,7 +320,7 @@ function draw() {
   $('since').textContent = pick < 0 ? '看全部' : '只看上线后'
   width = $('navPlot').clientWidth; L = small() ? 36 : 44; TAIL = small() ? 58 : 66
   $('detail').textContent = detail ? '合成三块' : '看七项'; $('weightRead').className = detail ? 'readout many' : 'readout'
-  matrix(); ranges(); rivals(); score(); names(); scrub(drawNav(), drawDd()); scrub(drawWeights(), drawLever())
+  matrix(); versus = lit || 1; ranges(); score(); names(); scrub(drawNav(), drawDd()); scrub(drawWeights(), drawLever())
 }
 draw()
 addEventListener('resize', () => { if ($('navPlot').clientWidth !== width) draw() })
@@ -336,7 +348,7 @@ const byDay = new Map()
 D.trades.forEach(x => byDay.set(x[0], [...(byDay.get(x[0]) || []), x]))
 const logs = [...byDay].reverse()
 let open = false
-const FEW = small() ? 5 : 8
+const FEW = small() ? 3 : 8
 function records() {
   $('log').replaceChildren(...logs.slice(0, open ? logs.length : FEW).map(([d, list], n, all) => {
     const i = index.get(d), after = rows[i].w, before = d > D.base && i === live + 1 ? null : i ? rows[i - 1].w : null
@@ -359,7 +371,7 @@ label()
 // 顶栏标出正在看的分区
 const parts = [...document.querySelectorAll('.parts a')].map(a => [a, document.querySelector(a.hash)])
 const spy = () => {
-  const end = innerHeight + scrollY >= root.scrollHeight - 2, now = end ? parts.at(-1) : parts.findLast(([, box]) => box.getBoundingClientRect().top < 160)
+  const end = innerHeight + scrollY >= root.scrollHeight - 2, now = end ? parts.at(-1) : parts.map(p => [p, p[1].getBoundingClientRect().top]).filter(q => q[1] < 160).sort((a, b) => a[1] - b[1]).at(-1)?.[0]
   $('bar').classList.toggle('stuck', scrollY > 4)
   parts.forEach(p => p === now ? p[0].setAttribute('aria-current', 'true') : p[0].removeAttribute('aria-current'))
 }
