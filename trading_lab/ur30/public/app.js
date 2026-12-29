@@ -158,27 +158,14 @@ function scrub(...plots) {
   all.forEach(({ g, find }) => { const move = e => at(find(e)); g.svg.addEventListener('pointermove', move); g.svg.addEventListener('pointerdown', move); g.svg.addEventListener('pointerleave', () => at(-1)) })
   at(-1)
 }
-// QQQ 几次大跌的起止，画成淡淡的竖带
-const FALLS = [['2000-09-01', '2002-10-09', '科网泡沫破裂'], ['2007-10-31', '2009-03-09', '金融危机'], ['2020-02-19', '2020-03-16', '疫情'], ['2021-11-19', '2022-12-28', '加息'], ['2025-02-19', '2025-04-08', '关税']]
-function shade(g, named) {
-  const a = view[0].t, b = view[view.length - 1].t
-  FALLS.forEach(([from, to, name]) => {
-    const p = Math.max(a, time(from)), q = Math.min(b, time(to))
-    if (q <= p) return
-    const x = g.x(p), w = Math.max(2, g.x(q) - x)
-    g.add('rect', { x, y: 4, width: w, height: g.H - 26, fill: 'var(--ink)', 'fill-opacity': 0.055 })
-    if (named && wide()) { const mid = Math.max(L + 30, Math.min(g.W - g.R - 30, x + w / 2)); g.add('text', { x: mid, y: 18, 'text-anchor': 'middle' }, name) }
-  })
-}
 const item = (color, name, value) => el('span', [el('i', null, { style: `background:var(--${color})` }), name + ' ', el('b', value)])
 const wide = () => innerWidth > 760
 function drawNav() {
-  const H = wide() ? 460 : 340, val = r => LINES.map((_, k) => r.nav[k] / base[k]), [a, b] = extent(view.flatMap(val)), lo = a * 0.95, hi = b * 1.05
-  const y = v => 30 + (1 - Math.log(v / lo) / Math.log(hi / lo)) * (H - 56)
+  const H = wide() ? 440 : 330, val = r => LINES.map((_, k) => r.nav[k] / base[k]), [a, b] = extent(view.flatMap(val)), lo = a * 0.95, hi = b * 1.05
+  const y = v => 10 + (1 - Math.log(v / lo) / Math.log(hi / lo)) * (H - 36)
   const sets = [[0.25, 1, 4, 16, 64], [0.5, 1, 2, 4, 8, 16], [0.5, 0.75, 1, 1.5, 2, 3, 4], [0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.4, 1.6, 1.8, 2]].map(set => set.filter(v => v > lo && v < hi))
   const ticks = sets.find(set => set.length > 3) || sets[3], fin = val(view[view.length - 1])
   const g = frame($('navPlot'), H, '净值，起点为 1，对数坐标。期末 ' + LINES.map((l, k) => `${l[0]} ${fin[k].toFixed(2)}`).join('，'), ticks, y, v => v, TAIL)
-  shade(g, true)
   ;[2, 1, 0].forEach(k => g.add('path', { d: path(view.map(r => [g.x(r.t), y(r.nav[k] / base[k])])), fill: 'none', stroke: `var(--${LINES[k][1]})`, 'stroke-width': LINES[k][2], 'stroke-linejoin': 'round' }))
   LINES.forEach((l, k) => g.add('circle', { cx: g.W - g.R, cy: y(fin[k]), r: k ? 3 : 4, fill: `var(--${l[1]})` }))
   g.dots = LINES.map((l, k) => [l[1], i => y(view[i].nav[k] / base[k])])
@@ -192,7 +179,6 @@ function drawDd() {
   const H = wide() ? 220 : 170, lo = Math.min(extent(dd.flat())[0], -0.05) * 1.04, step = lo < -0.45 ? 0.2 : lo < -0.2 ? 0.1 : 0.05, y = v => 8 + v / lo * (H - 34), ticks = []
   for (let v = 0; v >= lo; v -= step) ticks.push(+v.toFixed(2))
   const g = frame($('ddPlot'), H, '离最高点的跌幅', ticks, y, v => pct(v, 0), TAIL)
-  shade(g)
   g.add('path', { d: path([[L, y(0)], ...view.map((r, i) => [g.x(r.t), y(dd[i][0])]), [g.W - g.R, y(0)]]) + 'Z', fill: 'var(--ur)', 'fill-opacity': 0.3 })
   ;[2, 1, 0].forEach(k => g.add('path', { d: path(view.map((r, i) => [g.x(r.t), y(dd[i][k])])), fill: 'none', stroke: `var(--${LINES[k][1]})`, 'stroke-width': k ? 1 : 1.15, 'stroke-opacity': k === 2 ? 0.7 : 1, 'stroke-linejoin': 'round' }))
   // 标出 UR30 和 QQQ 各自跌得最深的那一天
