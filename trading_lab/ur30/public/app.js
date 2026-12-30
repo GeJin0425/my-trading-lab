@@ -82,11 +82,11 @@ const core = ['QQQM', 'QLD', 'SGOV', 'GLDM', 'VGIT'].reduce((sum, a) => sum + ho
 const age = (Date.now() - Date.parse(live.asof + 'T21:00:00Z')) / 864e5
 $('account').textContent = `截至 ${live.asof} 收盘。模拟账户从 ${live.start} 起 ${signed(now[1] - 1, 2)}，同期 QQQ ${signed(now[2] - 1, 2)}。`
 if (age > 5) $('account').after(el('p', `已有 ${Math.floor(age)} 天没有更新，遇长假属正常。`, { class: 'warn' }))
-const stock = w => w[1] + 2 * w[0] + w[2] + 0.9 * w[4]
-$('stockNow').textContent = pct(stock(now.slice(5, 11)), 0)
-$('nqNow').textContent = pct(now[6] + 2 * now[5], 0)
-$('brkNow').textContent = pct(now[7], 0)
-$('exposure').textContent = '股票仓位是纳指敞口、伯克希尔敞口，再加 GDE 里九成的标普。QLD 按两倍算，所以会超过 100%。'
+// 权益仓位：QLD 按两倍算，GDE 里九成是标普。各项先取一位小数再相加，页面上的数字才加得起来
+const equity = [now[6] + 2 * now[5], now[7], 0.9 * now[9]].map(v => Math.round(v * 1000) / 1000)
+$('equityNow').textContent = pct(equity[0] + equity[1] + equity[2])
+;['nqNow', 'brkNow', 'spNow'].forEach((id, i) => { $(id).textContent = pct(equity[i]) })
+$('exposure').textContent = '权益仓位是三项敞口相加。QLD 按两倍算，所以会超过 100%；标普敞口来自 GDE，它九成是标普。'
 // QLD 是主要工具，没拿也写出 0；黄金和中期国债只在拿着时列出，平时用一句话交代
 const used = a => hold(a) >= 0.0005 || live.target[a] >= 0.0005, shown = Object.keys(ASSET).filter(a => a === 'QLD' || used(a)), spare = ['GLDM', 'VGIT'].filter(a => !used(a))
 const BAND = { QQQM: '纳指', QLD: '2 倍纳指', 'BRK-B': '伯克希尔', SGOV: '短债', GLDM: '黄金', VGIT: '中期债' }
