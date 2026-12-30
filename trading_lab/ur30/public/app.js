@@ -84,8 +84,9 @@ $('account').textContent = `截至 ${live.asof} 收盘。模拟账户从 ${live.
 if (age > 5) $('account').after(el('p', `已有 ${Math.floor(age)} 天没有更新，遇长假属正常。`, { class: 'warn' }))
 const stock = w => w[1] + 2 * w[0] + w[2] + 0.9 * w[4]
 $('stockNow').textContent = pct(stock(now.slice(5, 11)), 0)
-$('stockTop').textContent = pct(extent(rows.map(r => stock(r.w)))[1], 0)
-$('exposure').textContent = '股票仓位把 2 倍的 QLD 按两倍算，超过 100% 就是用了杠杆。'
+$('nqNow').textContent = pct(now[6] + 2 * now[5], 0)
+$('brkNow').textContent = pct(now[7], 0)
+$('exposure').textContent = '股票仓位是纳指敞口、伯克希尔敞口，再加 GDE 里九成的标普。QLD 按两倍算，所以会超过 100%。'
 // QLD 是主要工具，没拿也写出 0；黄金和中期国债只在拿着时列出，平时用一句话交代
 const used = a => hold(a) >= 0.0005 || live.target[a] >= 0.0005, shown = Object.keys(ASSET).filter(a => a === 'QLD' || used(a)), spare = ['GLDM', 'VGIT'].filter(a => !used(a))
 const BAND = { QQQM: '纳指', QLD: '2 倍纳指', 'BRK-B': '伯克希尔', SGOV: '短债', GLDM: '黄金', VGIT: '中期债' }
