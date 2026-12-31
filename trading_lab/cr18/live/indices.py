@@ -15,7 +15,7 @@ from .calendar_cn import sessions, trading
 CHINEXT = ("399006", "399606")
 CSI = ("000922", "H00922", "000688CNY01", "H00300")
 CODES = CHINEXT + CSI
-CN_URL = "https://hq.cnindex.com.cn/market/market/getIndexDailyDataWithDataFormat"
+CN_URL = "https://www.cnindex.com.cn/market/market/getIndexDailyDataWithDataFormat"
 CSI_URL = "https://www.csindex.com.cn/csindex-home/perf/index-perf"
 QQ_URL = "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get"
 
