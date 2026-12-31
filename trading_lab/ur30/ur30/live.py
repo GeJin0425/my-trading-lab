@@ -27,10 +27,70 @@ GROUPS = {"QLD": ["QLD"], "QQQM": ["QQQM"], "BRK-B": ["BRK-B", SPARE],
           "现金类": ["SGOV", "GLDM", "VGIT"], "GDE": ["GDE"], "DBMF": ["DBMF"]}
 
 
+# 已核实的除息事件：交易代码、纽约除息日 -> 前收及逐项现金分配（每股美元）。
+# 普通分配及长短期资本利得可在同一天，绝不能再按支付日计一次。
+# 仅记录经发行人或券商公司行动明细交叉核对的例外，不能用价格跳变猜金额。
+VERIFIED = {
+    # 券商公司行动三项，资本利得另见 OCC 60721；支付日 12/31。
+    ("DBMF", "2026-12-30"): (32.15, (0.3477, 0.3715, 1.0467)),
+}
+
+
+def reconcile(data, verified=VERIFIED):
+    """对模拟期每只基金核对相邻两个交易日的复权因子，保留既有复权历史。
+
+    当原始收盘 C 已按拆股处理，除息 D 对前半段序列的目标因子是 1-D/C。
+    用目标除以已含因子，既能补缺项，也能在源补齐后自动停止。只认除息日。
+    """
+    raw, px = data["Close"], data["Adj Close"].copy()
+    if not raw.index.is_unique or not raw.index.is_monotonic_increasing:
+        raise ValueError("行情日期重复或无序")
+    live = px.loc[START:]
+    if live.empty or not ((live > 0) & (live < math.inf)).all().all():
+        raise ValueError("模拟期复权行情缺失或异常")
+    if not (raw.loc[START:] > 0).all().all() or not (raw.loc[START:] < math.inf).all().all():
+        raise ValueError("模拟期原始行情缺失或异常")
+    for symbol in px:
+        prev = raw[symbol].shift()
+        cash = data["Dividends"][symbol].fillna(0).astype(float)
+        if ("Capital Gains", symbol) in data:
+            cash += data["Capital Gains"][symbol].fillna(0)
+        # 已验证总额代替（而不是叠加）行情商可能迟到或不完整的事件。
+        for (ticker, ex), (prior, amounts) in verified.items():
+            day = pd.Timestamp(ex)
+            if ticker != symbol or day > px.index[-1] or day < live.index[0]:
+                continue
+            if day not in px.index or not math.isclose(prev.at[day], prior, abs_tol=0.0001):
+                raise ValueError(f"{symbol} {ex} 除息日期或前收不一致，需核查拆股及分配")
+            if not amounts or not all(math.isfinite(x) and x > 0 for x in amounts):
+                raise ValueError(f"{symbol} {ex} 分配明细异常")
+            cash.at[day] = math.fsum(amounts)
+        factor = px[symbol] / raw[symbol]
+        implied = factor.shift() / factor
+        for day, amount in cash.loc[START:].items():
+            if day == px.index[0] and amount == 0:
+                continue
+            ratio = implied.at[day]
+            if not (0 < ratio < math.inf and 0 <= amount < prev.at[day]):
+                raise ValueError(f"{symbol} {day.date()} 分配或前收异常")
+            expected = 1 - amount / prev.at[day]
+            if abs(ratio - expected) <= 0.000002:
+                continue
+            # 未核实的冲突不反向剔除已有复权；无现金事件的小误差也不重算。
+            known = (symbol, str(day.date())) in verified
+            if not known and (not amount or ratio < expected or ratio > 1.000002):
+                raise ValueError(f"{symbol} {day.date()} 复权与分配冲突，需核实公司行动")
+            px.loc[px.index < day, symbol] *= expected / ratio
+            print(f"{symbol} {day.date()} 校正分配 {amount:.6f}，原因子 {ratio:.8f} → {expected:.8f}")
+    return px
+
+
 def load():
     import yfinance as yf
     first = (pd.Timestamp.now() - pd.DateOffset(years=9)).strftime("%Y-%m-%d")
-    px = yf.download(sorted(set(TICKERS + SIGNAL)), start=first, progress=False, auto_adjust=True)["Close"]
+    quotes = yf.download(sorted(set(TICKERS + SIGNAL)), start=first, progress=False,
+                         auto_adjust=False, actions=True)
+    px = quotes["Adj Close"]
     if px.empty:
         raise SystemExit("没有下载到行情")
     now = datetime.now(ZoneInfo("America/New_York"))
@@ -39,7 +99,7 @@ def load():
     missing = px[TICKERS + SIGNAL].iloc[-1].isna()
     if missing.any():
         raise SystemExit(f"{px.index[-1].date()} 缺少报价：{sorted(set(missing[missing].index))}")
-    return px.dropna(subset=SIGNAL)
+    return reconcile(quotes.loc[:px.index[-1]]).dropna(subset=SIGNAL)
 
 
 def fetch_csv(url):
