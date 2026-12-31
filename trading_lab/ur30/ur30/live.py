@@ -16,8 +16,9 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pandas as pd
+from pandas.tseries import holiday as hd
 
-from .strategy import (CORE, PRIOR, SIGNAL, SPARE, TICKERS, VERSION, align_rates, merged, signals, simulate,
+from .strategy import (CORE, PRIOR, SIGNAL, SPARE, TICKERS, VERSION, align_rates, decide, merged, signals, simulate,
                        target)
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -85,6 +86,25 @@ def reconcile(data, verified=VERIFIED):
     return px
 
 
+class NYSE(hd.AbstractHolidayCalendar):
+    """纽交所的固定假日。临时休市排不进来，遇到时计划日期会晚一天更正。"""
+    rules = [hd.Holiday("New Year", month=1, day=1, observance=hd.sunday_to_monday), hd.USMartinLutherKingJr,
+             hd.USPresidentsDay, hd.GoodFriday, hd.USMemorialDay,
+             hd.Holiday("Juneteenth", month=6, day=19, observance=hd.nearest_workday),
+             hd.Holiday("Independence Day", month=7, day=4, observance=hd.nearest_workday), hd.USLaborDay,
+             hd.USThanksgivingDay, hd.Holiday("Christmas", month=12, day=25, observance=hd.nearest_workday)]
+
+
+def next_session(day):
+    days = pd.bdate_range(day + pd.Timedelta(days=1), periods=10)
+    return days.difference(NYSE().holidays(days[0], days[-1]))[0]
+
+
+def rates_due(day):
+    """这天的 2 年期利率会不会公布。哥伦布日和退伍军人节股市开、债市休。"""
+    return not any(len(r.dates(day, day)) for r in (hd.USColumbusDay, hd.Holiday("V", month=11, day=11, observance=hd.sunday_to_monday)))
+
+
 def load():
     import yfinance as yf
     first = (pd.Timestamp.now() - pd.DateOffset(years=9)).strftime("%Y-%m-%d")
@@ -124,7 +144,9 @@ def load_rates(index):
         x = x.dropna()
         if x.empty or (last - x.index[-1]).days > 7 or not x.between(-1, 25).all():
             raise SystemExit(f"{name}利率缺失、过旧或异常")
-    return align_rates(index, y2, ff)
+    out = align_rates(index, y2, ff)
+    out.attrs["y2"] = y2.dropna().index[-1]
+    return out
 
 
 def grouped(w):
@@ -141,6 +163,9 @@ def snapshot(px, rates):
     run = next((i for i, x in enumerate(reversed(side)) if x != side[-1]), len(side))
     last, held, aim = sig.iloc[-1], ur.iloc[-1], target(sig.iloc[-1])
     core = sum(held[s] for s in CORE)
+    day = next_session(px.index[-1])
+    plan = decide(held, last, aim, day.month != px.index[-1].month)
+    was, to = merged(held), merged(plan[0]) if plan else {}
     clean = lambda w: {s: round(v, 4) for s, v in merged(w).items() if v > 5e-4}
     num = lambda k: round(float(last[k]), 4)
     return {
@@ -153,6 +178,10 @@ def snapshot(px, rates):
         # actual：核心现在的实际倍数。spare：目标里用 QLD 腾出来买伯克希尔的部分，已经算进 target 的 BRK-B
         "holding": clean(held), "target": clean(aim),
         "actual": round(float((held["QQQM"] + 2 * held["QLD"]) / core), 4), "spare": round(aim[SPARE], 4),
+        # 下一个交易日收盘要做的买卖。不到 0.5 个百分点的变化只是凑整，不用单独下单
+        "next": {"date": str(day.date()), "reason": plan and plan[1],
+                 "early": rates.attrs.get("y2", px.index[-1]) < px.index[-1] and rates_due(px.index[-1]),
+                 "moves": [[s, round(was[s], 4), round(to[s], 4)] for s in to if abs(to[s] - was[s]) >= 0.005]},
         "trades": [{"date": str(t["date"].date()), "reason": t["reason"],
                     "moves": {s: round(float(v), 4) for s, v in t["moves"].items()}} for t in trades],
         "days": [[str(d.date()), round(float(ur.nav[d]), 6), round(float(qqq[d] / qqq.iloc[0]), 6),
@@ -194,6 +223,8 @@ def main():
     print(f"2 年期 {s['y2']:.2f}%，联邦基金 {s['ff']:.2f}%，利差 {s['spread']:+.2f}，{'偏紧' if s['tight'] else '不紧'}")
     print("持仓", live["holding"])
     print("目标", live["target"])
+    n = live["next"]
+    print(n["date"], "收盘", n["reason"] or "不用动", "，".join(f"{s} {a:.1%} → {b:.1%}" for s, a, b in n["moves"]))
 
 
 if __name__ == "__main__":

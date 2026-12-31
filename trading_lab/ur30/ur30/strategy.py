@@ -2,7 +2,7 @@
 
 1.1 的参数保留在 VERSIONS 里：画对照线，也用来重算换版以前的模拟账户。
 
-只用当日及以前的收盘价算信号，下一交易日收盘执行。不连接券商，不下单。
+每天收盘后定好下一个交易日的买卖，到那天收盘成交。不连接券商，不下单。
 """
 import numpy as np
 import pandas as pd
@@ -110,9 +110,29 @@ def merged(w):
     return out
 
 
-def simulate(px, sig, start, version=VERSION, nav=1.0, cost=COST, switch=None):
-    """从 start 收盘持现金起步，下一交易日收盘建仓。返回逐日净值、权重和调仓记录。
+def decide(w, row, tgt, new_month, first=False):
+    """收盘后，用当时的仓位和信号定好下一个交易日要不要调。返回调后的权重和原因，不调就返回 None。"""
+    now, aim = modules(w), modules(tgt)
+    actual = (w["QQQM"] + 2 * w["QLD"]) / now["core"]
+    drift = actual == 0 or abs(row["lever"] / actual - 1) > CORE_BAND
+    monthly = new_month and max(abs(now[k] - aim[k]) for k in aim) > MONTH_BAND
+    if not (first or drift or monthly):
+        return None
+    new = tgt
+    if not (first or monthly):
+        scale = now["core"] / aim["core"]
+        new = {s: tgt[s] * scale if s in CORE else w[s] for s in HOLD}
+    raw = {s: new[s] if first or abs(new[s] - w[s]) >= MIN_TRADE else w[s] for s in HOLD}
+    if raw == {s: w[s] for s in HOLD}:
+        return None
+    total = sum(raw.values())
+    return {s: v / total for s, v in raw.items()}, "建仓" if first else "月初检查" if monthly else "核心调仓"
 
+
+def simulate(px, sig, start, version=VERSION, nav=1.0, cost=COST, switch=None):
+    """从 start 收盘持现金起步。每天收盘后定好下一个交易日要不要调、各调到多少，到那天收盘调到位。
+
+    成交当天的价格不参与决定，所以实盘照着做就能对上。返回逐日净值、权重和调仓记录。
     switch：这一天收盘的信号起才用 version，更早的信号仍按 PRIOR。
     """
     px = px.assign(**{SPARE: px["BRK-B"]})
@@ -127,33 +147,19 @@ def simulate(px, sig, start, version=VERSION, nav=1.0, cost=COST, switch=None):
     w["SGOV"] = 1.0
     rows, trades = [{"date": days[0], "nav": nav, **w}], []
     for prev, day in zip(days[:-1], days[1:]):
-        r = ret.loc[day]
-        grown = {s: w[s] * (1 + r[s]) for s in HOLD}
+        row = sig.loc[prev]
+        tgt = target(row, PRIOR if switch is not None and prev < pd.Timestamp(switch) else version)
+        plan = decide(w, row, tgt, day.month != prev.month, len(rows) == 1)
+        grown = {s: w[s] * (1 + ret.at[day, s]) for s in HOLD}
         total = sum(grown.values())
         nav *= total
         w = {s: v / total for s, v in grown.items()}
-        row, first = sig.loc[prev], len(rows) == 1
-        tgt = target(row, PRIOR if switch is not None and prev < pd.Timestamp(switch) else version)
-        now, aim = modules(w), modules(tgt)
-        actual = (w["QQQM"] + 2 * w["QLD"]) / now["core"]
-        drift = actual == 0 or abs(row["lever"] / actual - 1) > CORE_BAND
-        monthly = day.month != prev.month and max(abs(now[k] - aim[k]) for k in aim) > MONTH_BAND
-        if first or drift or monthly:
-            if first or monthly:
-                new = tgt
-            else:
-                scale = now["core"] / aim["core"]
-                new = {s: tgt[s] * scale if s in CORE else w[s] for s in HOLD}
-            change = {s: new[s] - w[s] for s in HOLD if first or abs(new[s] - w[s]) >= MIN_TRADE}
-            if any(change.values()):
-                raw = {s: w[s] + change.get(s, 0.0) for s in HOLD}
-                total = sum(raw.values())
-                after = {s: v / total for s, v in raw.items()}
-                old, new = merged(w), merged(after)
-                moved = {s: new[s] - old[s] for s in TICKERS}
-                nav *= 1 - cost * sum(abs(v) for s, v in moved.items() if s != "SGOV")
-                trades.append({"date": day, "reason": "建仓" if first else "月初检查" if monthly else "核心调仓",
-                               "moves": {s: v for s, v in moved.items() if abs(v) > 5e-4}})
-                w = after
+        if plan:
+            old, w = merged(w), plan[0]
+            new = merged(w)
+            moved = {s: new[s] - old[s] for s in TICKERS}
+            nav *= 1 - cost * sum(abs(v) for s, v in moved.items() if s != "SGOV")
+            trades.append({"date": day, "reason": plan[1],
+                           "moves": {s: v for s, v in moved.items() if abs(v) > 5e-4}})
         rows.append({"date": day, "nav": nav, **w})
     return pd.DataFrame(rows).set_index("date"), trades

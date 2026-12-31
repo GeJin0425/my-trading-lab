@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 
 from ur30 import strategy as m
-from ur30.live import history
+from ur30.live import history, next_session, rates_due
 
 
 def fake(n=2300, seed=1):
@@ -80,6 +80,29 @@ class Rules(unittest.TestCase):
             self.assertTrue(any(t["reason"] == "月初检查" for t in trades))
             self.assertFalse(any(m.SPARE in t["moves"] for t in trades))
 
+    def test_fill_day_prices_do_not_change_the_plan(self):
+        px, rates = fake()
+        start, sig = px.index[1900], m.signals(px, rates)
+        day = next(t["date"] for t in m.simulate(px, sig, start)[1] if t["date"] > px.index[2000])
+        hit = px.copy()
+        hit.loc[day, ["QQQM", "QLD"]] *= .9
+        a, b = (m.simulate(p.loc[:day], sig.loc[:day], start) for p in (px, hit))
+        self.assertEqual([t["date"] for t in a[1]], [t["date"] for t in b[1]])
+        # 提前一晚就能算出同一个决定
+        prev = px.index[px.index.get_loc(day) - 1]
+        book, _ = m.simulate(px.loc[:prev], sig.loc[:prev], start)
+        plan, why = m.decide(book.iloc[-1], sig.loc[prev], m.target(sig.loc[prev]), day.month != prev.month)
+        self.assertEqual(why, a[1][-1]["reason"])
+        self.assertAlmostEqual(sum(plan.values()), 1)
+        for s, v in m.merged(plan).items():
+            self.assertAlmostEqual(v, a[0].iloc[-1][s] + (a[0].iloc[-1][m.SPARE] if s == "BRK-B" else 0), 2)
+
+    def test_next_session_and_rate_days(self):
+        for day, then in (("2026-12-31", "2027-01-04"), ("2027-03-25", "2027-03-29"), ("2026-11-25", "2026-11-27"),
+                          ("2027-12-31", "2028-01-03"), ("2027-07-02", "2027-07-06"), ("2026-12-24", "2026-12-28")):
+            self.assertEqual(str(next_session(pd.Timestamp(day)).date()), then)
+        self.assertEqual([rates_due(pd.Timestamp(d)) for d in ("2026-10-12", "2026-11-11", "2026-12-31")], [False, False, True])
+
     def test_switch_keeps_earlier_positions(self):
         px, rates = fake()
         sig, start, day = m.signals(px, rates), px.index[1900], px.index[2100]
@@ -104,7 +127,7 @@ class Rules(unittest.TestCase):
         self.assertEqual((rows[0][0], rows[-1][0]), ("2000-09-01", "2026-12-24"))
         self.assertEqual([r[0] for r in rows], sorted({r[0] for r in rows}))
         self.assertEqual(len(rows), 6617)
-        self.assertAlmostEqual(rows[-1][1], 112.92, 1)
+        self.assertAlmostEqual(rows[-1][1], 106.517, 1)
         self.assertAlmostEqual(rows[-1][4], 76.55, 1)
         for r in rows:
             self.assertEqual(len(r), 13)
