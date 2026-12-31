@@ -213,15 +213,27 @@ function drawWeights() {
   return [g, i => { const r = view[i]; $('weightRead').replaceChildren(el('span', r.d), item('nq', '纳指敞口', pct(up(r), 0)), item('brk', '伯克希尔', pct(r.w[2], 0)), item('idle', '闲置资金', pct(r.w[3], 0)), item('gde', 'GDE', pct(r.w[4], 0)), item('dbmf', 'DBMF', pct(r.w[5], 0))) }]
 }
 // 0 的上下两侧分两色
-function drawSides(id, field, ticks, scale, colors, fmt, read, limit) {
+function drawSides(id, field, sets, scale, colors, fmt, read, limit) {
   const H = 220, [a, b] = extent(view.map(r => scale(r[field]))), pad = (b - a) * 0.06, lo = Math.min(a - pad, scale(-0.1)), hi = Math.max(b + pad, scale(limit ? limit * 1.5 : 0.1))
-  const y = v => 8 + (1 - (scale(v) - lo) / (hi - lo)) * (H - 34), g = frame($(id), H, read, ticks.filter(v => scale(v) > lo && scale(v) < hi), y, fmt)
-  ;[[1, colors[0]], [-1, colors[1]]].forEach(([sign, color]) => {
-    const p = view.map(r => [g.x(r.t), y(sign * r[field] > 0 ? r[field] : 0)])
-    g.add('path', { d: path([[p[0][0], y(0)], ...p, [p[p.length - 1][0], y(0)]]) + 'Z', fill: `var(--${color})`, 'fill-opacity': 0.24, stroke: `var(--${color})`, 'stroke-width': 1.1, 'stroke-linejoin': 'round' })
+  const y = v => 8 + (1 - (scale(v) - lo) / (hi - lo)) * (H - 34), fits = sets.map(set => set.filter(v => scale(v) > lo && scale(v) < hi)), g = frame($(id), H, read, fits.find(set => set.length > 3) || fits[fits.length - 1], y, fmt)
+  const line = view.map(r => [g.x(r.t), y(r[field])]), zero = y(0), end = line[line.length - 1]
+  const shape = path([[line[0][0], zero], ...line, [end[0], zero]]) + 'Z'
+  // 面积和曲线分开画，再按零线裁成两色。画在一起的话，两端会多出竖线
+  ;[[colors[0], 0, zero], [colors[1], zero, H - zero]].forEach(([color, top, height], k) => {
+    const clip = g.add('clipPath', { id: `${id}-${k}` }), box = document.createElementNS(NS, 'rect')
+    for (const [name, v] of [['x', 0], ['y', top], ['width', g.W], ['height', height]]) box.setAttribute(name, v)
+    clip.append(box)
+    g.add('path', { d: shape, fill: `var(--${color})`, 'fill-opacity': 0.2, 'clip-path': `url(#${id}-${k})` })
+    g.add('path', { d: path(line), fill: 'none', stroke: `var(--${color})`, 'stroke-width': 1.4, 'stroke-linejoin': 'round', 'clip-path': `url(#${id}-${k})` })
   })
-  g.add('line', { x1: L, x2: g.W - g.R, y1: y(0), y2: y(0), stroke: 'var(--ink)' })
-  if (limit) g.add('line', { x1: L, x2: g.W - g.R, y1: y(limit), y2: y(limit), stroke: 'var(--ink)', 'stroke-dasharray': '5 4' })
+  g.add('line', { x1: L, x2: g.W - g.R, y1: zero, y2: zero, stroke: 'var(--ink)', 'stroke-opacity': 0.55 })
+  if (limit) {
+    g.add('line', { x1: L, x2: g.W - g.R, y1: y(limit), y2: y(limit), stroke: 'var(--ink)', 'stroke-opacity': 0.8, 'stroke-dasharray': '4 4' })
+    g.add('text', { x: 0, y: y(limit) + 4, class: 'mark' }, limit)
+  }
+  const side = v => colors[v > 0 ? 0 : 1]
+  g.add('circle', { cx: end[0], cy: end[1], r: 3.5, fill: `var(--${side(view[view.length - 1][field])})`, stroke: 'var(--paper)', 'stroke-width': 1.5 })
+  g.dots = [['ink', i => y(view[i][field])]]
   return g
 }
 // 手机上月度表、信号图、规则和说明先收起，电脑上一直展开
@@ -236,8 +248,8 @@ function draw() {
   dd = view.map(r => r.nav.map((v, k) => v / (top[k] = Math.max(top[k], v)) - 1))
   width = $('navPlot').clientWidth
   lead(); names(); scrub(drawNav(), drawDd()); scrub(drawWeights())
-  const rate = drawSides('ratePlot', 'spread', [-2, -1, 0, 1, 2], v => v, ['brk', 'nq'], v => num(v, 0), '利差', 0.5)
-  const dear = drawSides('gapPlot', 'gap', [-0.5, -0.25, 0, 0.5, 1, 2], v => Math.log(1 + v), ['nq', 'brk'], v => signed(v, 0), '相对伯克希尔的贵贱')
+  const rate = drawSides('ratePlot', 'spread', [[-2, -1, 0, 1, 2]], v => v, ['brk', 'nq'], v => num(v, 0), '利差', 0.5)
+  const dear = drawSides('gapPlot', 'gap', [[-0.5, -0.25, 0, 0.5, 1, 2], [-0.4, -0.2, 0, 0.2, 0.4, 0.6]], v => Math.log(1 + v), ['brk', 'nq'], v => signed(v, 0), '相对伯克希尔的贵贱')
   scrub([rate, i => $('rateRead').replaceChildren(el('span', view[i].d), el('span', ['利差 ', el('b', num(view[i].spread, 2))]))],
     [dear, i => $('gapRead').replaceChildren(el('span', view[i].d), el('span', ['比中位数 ', el('b', signed(view[i].gap))]))])
 }

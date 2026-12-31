@@ -77,3 +77,4 @@ summary{display:flex;justify-content:space-between;align-items:center;min-height
 .terms{gap:8px}.terms b,.terms i{font-size:26px}.terms .out b{font-size:36px;line-height:1}
 .months td,.months th{font-size:12px;border-left-width:1px}.months td:first-child,.months th:first-child{width:33px}.heat:not(.months) td,.heat:not(.months) th{padding:0 6px 0 3px}}
 @media(max-width:374px){.within{gap:8px}.lands .within p{font-size:12px}.within .key{display:none}.within b{font-size:29px}.wrap{width:calc(100% - 28px)}.chartHead h2{font-size:18px}.terms{gap:5px}.terms b,.terms i{font-size:22px}.terms .out b{font-size:30px;line-height:1.1}.terms span{font-size:11.5px}.split span{font-size:9.5px;left:3px}.top .parts{gap:0}.top nav:last-child{gap:0}}
+.plot .mark{fill:var(--ink);font-weight:600}
