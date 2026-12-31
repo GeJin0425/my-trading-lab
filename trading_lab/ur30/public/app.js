@@ -15,12 +15,12 @@ const time = d => Date.parse(d + 'T00:00:00Z')
 const row = (cells, tag = 'td') => el('tr', cells.map(x => el(tag, x)))
 const extent = a => { let lo = Infinity, hi = -Infinity; for (const v of a) { if (v < lo) lo = v; if (v > hi) hi = v } return [lo, hi] }
 
-// 回测在前，模拟账户接在后面，每个交易日一行。净值依次是 UR30、QQQ、伯克希尔、1.0 版。
+// 回测在前，模拟账户接在后面，每个交易日一行。净值依次是 UR30、QQQ、伯克希尔、上一版。
 const end = history[history.length - 1]
 const parse = (r, nav) => ({ d: r[0], t: time(r[0]), nav, w: r.slice(5, 11), gap: r[11], spread: r[12] })
 const rows = history.map(r => parse(r, r.slice(1, 5)))
 live.days.slice(1).forEach(r => rows.push(parse(r, [1, 2, 3, 4].map(k => end[k] * r[k]))))
-const LINES = [['UR30', 'ur', 2.6], ['QQQ', 'nq', 1.5], ['伯克希尔', 'brk', 1.5]], NAMES = [...LINES.map(l => l[0]), '1.0 版']
+const LINES = [['UR30', 'ur', 2.6], ['QQQ', 'nq', 1.5], ['伯克希尔', 'brk', 1.5]], NAMES = [...LINES.map(l => l[0]), '上一版']
 const ASSET = { QQQM: ['QQQM', '纳指', 'qqqm'], QLD: ['QLD', '2 倍纳指', 'qld'], 'BRK-B': ['伯克希尔', 'BRK-B', 'brk'], SGOV: ['SGOV', '短期国债', 'idle'], GLDM: ['GLDM', '黄金', 'idle'], VGIT: ['VGIT', '中期国债', 'idle'], GDE: ['GDE', '美股加黄金', 'gde'], DBMF: ['DBMF', '管理期货', 'dbmf'] }
 
 // 扭索纹：美元和国债券上的雕刻花纹。同一条波浪线转着相位画很多遍，交织成网。
@@ -78,7 +78,6 @@ function lead() {
 
 // 现在的仓位
 const s = live.signal, hold = a => live.holding[a] || 0, now = live.days[live.days.length - 1]
-const core = ['QQQM', 'QLD', 'SGOV', 'GLDM', 'VGIT'].reduce((sum, a) => sum + hold(a), 0)
 const age = (Date.now() - Date.parse(live.asof + 'T21:00:00Z')) / 864e5
 $('account').textContent = `截至 ${live.asof} 收盘。模拟账户从 ${live.start} 起 ${signed(now[1] - 1, 2)}，同期 QQQ ${signed(now[2] - 1, 2)}。`
 if (age > 5) $('account').after(el('p', `已有 ${Math.floor(age)} 天没有更新，遇长假属正常。`, { class: 'warn' }))
@@ -87,12 +86,12 @@ const equity = [now[6] + 2 * now[5], now[7], 0.9 * now[9]].map(v => Math.round(v
 $('equityNow').textContent = pct(equity[0] + equity[1] + equity[2])
 ;['nqNow', 'brkNow', 'spNow'].forEach((id, i) => { $(id).textContent = pct(equity[i]) })
 $('exposure').textContent = '权益仓位是三项敞口相加。QLD 按两倍算，所以会超过 100%；标普敞口来自 GDE，它九成是标普。'
-// QLD 是主要工具，没拿也写出 0；黄金和中期国债只在拿着时列出，平时用一句话交代
-const used = a => hold(a) >= 0.0005 || live.target[a] >= 0.0005, shown = Object.keys(ASSET).filter(a => a === 'QLD' || used(a)), spare = ['GLDM', 'VGIT'].filter(a => !used(a))
+// QQQM 和 QLD 轮流用，没拿也写出 0；黄金和中期国债只在拿着时列出，平时用一句话交代
+const used = a => hold(a) >= 0.0005 || live.target[a] >= 0.0005, shown = Object.keys(ASSET).filter(a => a === 'QQQM' || a === 'QLD' || used(a)), spare = ['GLDM', 'VGIT'].filter(a => !used(a))
 const BAND = { QQQM: '纳指', QLD: '2 倍纳指', 'BRK-B': '伯克希尔', SGOV: '短债', GLDM: '黄金', VGIT: '中期债' }
 shown.forEach(a => { if (hold(a) >= 0.0005) $('split').append(el('i', el('span', [(BAND[a] || a) + ' ', el('b', pct(hold(a), 0))]), { class: ASSET[a][2], style: `flex:${hold(a)} 0 0;background:var(--${ASSET[a][2]})` })) })
 // 色块够宽才写名字
-const names = () => $('split').querySelectorAll('span').forEach(x => { x.style.visibility = x.offsetLeft + x.offsetWidth + 1 > x.parentNode.clientWidth ? 'hidden' : '' })
+const names = () => $('split').querySelectorAll('span').forEach(x => { x.style.visibility = x.offsetLeft + x.offsetWidth + 6 > x.parentNode.clientWidth ? 'hidden' : '' })
 if (spare.length) $('holdings').after(el('p', `闲置资金有时会换一部分到 ${spare.map(a => `${a}（${ASSET[a][1]}）`).join('或 ')}，现在是 0。`, { class: 'note' }))
 $('split').setAttribute('aria-label', '仓位：' + shown.map(a => `${ASSET[a][0]} ${pct(hold(a))}`).join('，'))
 $('holdings').replaceChildren(row(['', '现在', '最新信号'], 'th'), ...shown.map(a => { const line = row([[el('span', null, { class: 'dot', style: `background:var(--${ASSET[a][2]})` }), ASSET[a][0], el('small', ASSET[a][1])], pct(hold(a)), pct(live.target[a] || 0)]); if (!used(a)) line.className = 'zero'; return line }))
@@ -102,8 +101,8 @@ const formula = (title, note, terms) => {
   terms.forEach(([v, text], i) => { const out = i === terms.length - 1; if (i) box.append(el('i', out ? '=' : '×')); box.append(el('div', [el('b', v), el('span', text)], out ? { class: 'out' } : {})) })
   $('formulas').append(el('div', [el('h3', title), box, el('p', note)]))
 }
-formula('纳指拿几倍', s.lever > 1 ? '超过 1 倍，用 QLD 加杠杆，最高 2 倍。' : `超过 1 倍才用 QLD 加杠杆，最高 2 倍。现在不到 1 倍${used('QLD') ? '' : '，所以 QLD 是 0'}。`, [[raw.toFixed(2), `波动 ${pct(s.vol, 0)}`], [s.cut.toFixed(2), `利差 ${num(s.spread, 2)}`], [s.bear ? '0.5' : '1', s.bear ? '200 日线下' : '200 日线上'], [s.lever.toFixed(2), '倍']])
-formula('伯克希尔拿多少', `QQQ 相对伯克希尔，${s.score < 0.33 ? '不算贵' : s.score < 0.67 ? '偏贵' : '很贵'}。`, [['40%', '上限'], [s.score.toFixed(2), '贵不贵'], [s.tight ? '1.5' : '0.5', s.tight ? '利率偏紧' : '利率不紧'], [pct(s.brk), s.brk > 0.3999 ? '已到上限' : '占账户']])
+formula('纳指拿几倍', s.lever > 1 ? '超过 1 倍，纳指全用 QLD，腾出的钱买伯克希尔。最高 2 倍。' : `超过 1 倍才换成 QLD，腾出的钱买伯克希尔。现在不到 1 倍${used('QLD') ? '' : '，所以 QLD 是 0'}。`, [[raw.toFixed(2), `波动 ${pct(s.vol, 0)}`], [s.cut.toFixed(2), `利差 ${num(s.spread, 2)}`], [s.bear ? '0.5' : '1', s.bear ? '200 日线下' : '200 日线上'], [s.lever.toFixed(2), '倍']])
+formula('伯克希尔拿多少', `QQQ 相对伯克希尔，${s.score < 0.33 ? '不算贵' : s.score < 0.67 ? '偏贵' : '很贵'}。${live.spare ? `再加上 QLD 腾出的 ${pct(live.spare)}，合计 ${pct(live.target['BRK-B'])}。` : ''}`, [['40%', '上限'], [s.score.toFixed(2), '贵不贵'], [s.tight ? '1.5' : '0.5', s.tight ? '利率偏紧' : '利率不紧'], [pct(s.brk), s.brk > 0.3999 ? '已到上限' : '占账户']])
 
 // 下一次变动
 const meter = (lo, hi, at, marks, label) => {
@@ -116,10 +115,11 @@ const trigger = (name, when, bar, current, then) => $('triggers').append(el('div
 const off = s.close / s.ma200 - 1, span = Math.max(0.06, Math.abs(off) * 1.4), other = raw * s.cut * (s.bear ? 1 : 0.5)
 trigger(s.bear ? 'QQQ 站回 200 日线' : 'QQQ 跌破 200 日线', `连续 3 天收在 ${s.ma200.toFixed(0)} ${s.bear ? '上方' : '下方'}`, meter(-span, span, off, [0], `离 200 日线 ${signed(off)}`),
   s.below === s.bear ? `${s.close.toFixed(2)}，${s.bear ? '还差' : '高出'} ${pct(Math.abs(s.ma200 / s.close - 1))}` : `已经连续 ${s.run} 天`, `纳指倍数到 ${other.toFixed(2)}`)
-const soft = 0.4 * Math.min(1, s.score * 0.5), hard = 0.4 * Math.min(1, s.score * 1.5)
+// 倍数超过 1 时，还要加上 QLD 腾出来的那份
+const brkAt = times => { const b = 0.4 * Math.min(1, s.score * times); return s.lever > 1 ? b + (0.85 - b) * (1 - s.lever / 2) : b }
 trigger(s.tight ? '利率转松' : '利率转紧', s.tight ? '利差不超过 0.5，而且利率一年内没升过 0.25' : '利差超过 0.5，或利率一年内升超过 0.25', meter(-1, 2, s.spread, [0.5], `利差 ${num(s.spread, 2)}`),
-  `利差 ${num(s.spread, 2)}，一年内${s.hike < 0 ? '降了' : '升了'} ${Math.abs(s.hike).toFixed(2)}`, `伯克希尔目标到 ${pct(s.tight ? soft : hard)}，月初调`)
-const actual = core > 0 ? (hold('QQQM') + 2 * hold('QLD')) / core : 0, gap = actual ? s.lever / actual - 1 : 0
+  `利差 ${num(s.spread, 2)}，一年内${s.hike < 0 ? '降了' : '升了'} ${Math.abs(s.hike).toFixed(2)}`, `伯克希尔目标到 ${pct(brkAt(s.tight ? 0.5 : 1.5))}，月初调`)
+const actual = live.actual, gap = actual ? s.lever / actual - 1 : 0
 trigger('仓位偏离', '该拿的倍数和实际差两成以上', meter(-0.4, 0.4, gap, [-0.2, 0.2], `相差 ${signed(gap, 0)}`), `该拿 ${s.lever.toFixed(2)} 倍，实际 ${actual.toFixed(2)} 倍`, '下一个交易日收盘调。每月首个交易日也会检查')
 
 // 图表。读数写在图的上方，不挡住曲线。
@@ -199,7 +199,7 @@ function drawDd() {
 }
 // 往上是纳指敞口，往下是伯克希尔，共用一条零线。
 function drawWeights() {
-  const H = wide() ? 340 : 290, up = r => r.w[1] + 2 * r.w[0], down = r => -r.w[2], hi = Math.max(1.1, extent(view.map(up))[1] * 1.05), lo = -0.47
+  const H = wide() ? 340 : 290, up = r => r.w[1] + 2 * r.w[0], down = r => -r.w[2], hi = Math.max(1.1, extent(view.map(up))[1] * 1.05), lo = Math.min(-0.47, extent(view.map(down))[0] * 1.06)
   const y = v => 8 + (1 - (v - lo) / (hi - lo)) * (H - 34), g = frame($('weightPlot'), H, '纳指敞口和伯克希尔仓位的历史', [-0.4, 0, 0.5, 1, 1.5].filter(v => v < hi), y, v => pct(Math.abs(v), 0))
   const skip = Math.max(1, Math.ceil(view.length / (g.W * 1.2))), some = view.filter((_, i) => i % skip === 0 || i === view.length - 1)
   const stair = f => { const p = []; some.forEach((r, i) => p.push([g.x(r.t), y(f(r))], [g.x(some[Math.min(i + 1, some.length - 1)].t), y(f(r))])); return p }

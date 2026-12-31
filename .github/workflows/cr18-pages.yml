@@ -64,7 +64,7 @@ jobs:
           echo "::warning::UR30 quotes or rates unavailable. Keeping the previous data."
           old="$RUNNER_TEMP/previous.js"
           if curl -fsS --max-time 30 -o "$old" https://gejin0425.github.io/my-trading-lab/ur30/data.js \
-            && [[ "$(head -c 39 "$old")" == 'window.UR30={"version":"1.1","format":3' ]] && node --check "$old"; then
+            && [[ "$(head -c 39 "$old")" == 'window.UR30={"version":"1.2","format":4' ]] && node --check "$old"; then
             cp "$old" "$RUNNER_TEMP/site/data.js"
           fi
 

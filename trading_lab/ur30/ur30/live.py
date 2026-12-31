@@ -17,24 +17,26 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 
-from .strategy import HOLD, SIGNAL, align_rates, signals, simulate, target
+from .strategy import (CORE, PRIOR, SIGNAL, SPARE, TICKERS, VERSION, align_rates, merged, signals, simulate,
+                       target)
 
 ROOT = Path(__file__).resolve().parents[1]
 START = "2026-12-24"
-GROUPS = {"QLD": ["QLD"], "QQQM": ["QQQM"], "BRK-B": ["BRK-B"],
+SWITCH = "2026-12-30"  # 这天收盘的信号起用 1.2，更早的持仓保持当时按 1.1 走的样子
+GROUPS = {"QLD": ["QLD"], "QQQM": ["QQQM"], "BRK-B": ["BRK-B", SPARE],
           "现金类": ["SGOV", "GLDM", "VGIT"], "GDE": ["GDE"], "DBMF": ["DBMF"]}
 
 
 def load():
     import yfinance as yf
     first = (pd.Timestamp.now() - pd.DateOffset(years=9)).strftime("%Y-%m-%d")
-    px = yf.download(sorted(set(HOLD + SIGNAL)), start=first, progress=False, auto_adjust=True)["Close"]
+    px = yf.download(sorted(set(TICKERS + SIGNAL)), start=first, progress=False, auto_adjust=True)["Close"]
     if px.empty:
         raise SystemExit("没有下载到行情")
     now = datetime.now(ZoneInfo("America/New_York"))
     if px.index[-1].date() == now.date() and (now.hour, now.minute) < (16, 15):
         px = px.iloc[:-1]  # 当天还没收盘
-    missing = px[HOLD + SIGNAL].iloc[-1].isna()
+    missing = px[TICKERS + SIGNAL].iloc[-1].isna()
     if missing.any():
         raise SystemExit(f"{px.index[-1].date()} 缺少报价：{sorted(set(missing[missing].index))}")
     return px.dropna(subset=SIGNAL)
@@ -71,23 +73,26 @@ def grouped(w):
 
 def snapshot(px, rates):
     sig = signals(px, rates)
-    ur, trades = simulate(px, sig, START)
-    old, _ = simulate(px, sig, START, version="1.0")
+    ur, trades = simulate(px, sig, START, switch=SWITCH)
+    old, _ = simulate(px, sig, START, version=PRIOR)
     qqq, brk = px["QQQ"].loc[START:], px["BRK-B"].loc[START:]
     ma = px["QQQ"].rolling(200).mean()
     side = (px["QQQ"] < ma).tolist()  # 连续几天在均线的同一侧
     run = next((i for i, x in enumerate(reversed(side)) if x != side[-1]), len(side))
-    last = sig.iloc[-1]
-    clean = lambda w: {s: round(float(v), 4) for s, v in w.items() if v > 5e-4}
+    last, held, aim = sig.iloc[-1], ur.iloc[-1], target(sig.iloc[-1])
+    core = sum(held[s] for s in CORE)
+    clean = lambda w: {s: round(v, 4) for s, v in merged(w).items() if v > 5e-4}
     num = lambda k: round(float(last[k]), 4)
     return {
         "asof": str(px.index[-1].date()), "start": START,
-        "signal": {"lever": num("lever_1.1"), "cut": num("cut_1.1"), "vol": num("vol"), "bear": bool(last["bear"]),
-                   "score": num("score"), "brk": num("brk_1.1"), "pct5y": num("pct5y"), "gap": num("gap"),
+        "signal": {"lever": num("lever"), "cut": num("cut"), "vol": num("vol"), "bear": bool(last["bear"]),
+                   "score": num("score"), "brk": num("brk"), "pct5y": num("pct5y"), "gap": num("gap"),
                    "y2": num("y2"), "ff": num("ff"), "spread": num("spread"), "hike": num("hike"),
                    "tight": bool(last["tight"]), "close": round(float(qqq.iloc[-1]), 2),
                    "ma200": round(float(ma.iloc[-1]), 2), "below": side[-1], "run": run},
-        "holding": clean(ur.iloc[-1].drop("nav")), "target": clean(target(last)),
+        # actual：核心现在的实际倍数。spare：目标里用 QLD 腾出来买伯克希尔的部分，已经算进 target 的 BRK-B
+        "holding": clean(held), "target": clean(aim),
+        "actual": round(float((held["QQQM"] + 2 * held["QLD"]) / core), 4), "spare": round(aim[SPARE], 4),
         "trades": [{"date": str(t["date"].date()), "reason": t["reason"],
                     "moves": {s: round(float(v), 4) for s, v in t["moves"].items()}} for t in trades],
         "days": [[str(d.date()), round(float(ur.nav[d]), 6), round(float(qqq[d] / qqq.iloc[0]), 6),
@@ -108,7 +113,7 @@ def write_site(live, folder):
             raise SystemExit("数据里有无效数字")
         for y in x.values() if isinstance(x, dict) else x if isinstance(x, list) else ():
             check(y)
-    data = {"version": "1.1", "format": 3, "groups": list(GROUPS), "history": history(), "live": live}
+    data = {"version": VERSION, "format": 4, "groups": list(GROUPS), "history": history(), "live": live}
     check(data)
     text = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     Path(folder, "data.js").write_text(f"window.UR30={text};\n", encoding="utf-8")
@@ -124,7 +129,7 @@ def main():
         write_site(live, a.site)
     _, ur, qqq, _, old = live["days"][-1][:5]
     s = live["signal"]
-    print(f"UR30 1.1 {live['asof']}：累计 {ur - 1:+.2%}，1.0 版 {old - 1:+.2%}，QQQ {qqq - 1:+.2%}")
+    print(f"UR30 {VERSION} {live['asof']}：累计 {ur - 1:+.2%}，上一版 {old - 1:+.2%}，QQQ {qqq - 1:+.2%}")
     print(f"核心目标 {s['lever']:.2f} 倍，熊市档 {'是' if s['bear'] else '否'}，伯克希尔评分 {s['score']:.2f}")
     print(f"2 年期 {s['y2']:.2f}%，联邦基金 {s['ff']:.2f}%，利差 {s['spread']:+.2f}，{'偏紧' if s['tight'] else '不紧'}")
     print("持仓", live["holding"])

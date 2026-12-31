@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>UR30 · 美国轮动 30</title>
 <meta name="theme-color" content="#0a2a5e" />
-<meta name="description" content="UR30 1.1 看板：年化收益、最大回撤、当前仓位、触发条件和每月收益。历史为回测，不连接券商。" />
+<meta name="description" content="UR30 看板：年化收益、最大回撤、当前仓位、触发条件和每月收益。历史为回测，不连接券商。" />
 <link rel="icon" href="mark.svg" type="image/svg+xml" />
 <link rel="stylesheet" href="style.css" />
 <script>try{const t=localStorage.getItem('ur30-theme')||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');document.documentElement.dataset.theme=t}catch{document.documentElement.dataset.theme='dark'}</script>
@@ -114,10 +114,10 @@
     <div class="side"><h2>规则</h2></div>
     <details><summary>五条规则</summary>
       <ol>
-        <li><b>纳指拿几倍</b><p>倍数 = 36% ÷ QQQ 的 20 日年化波动，最高 2。利差从 0 升到 1 个百分点，倍数逐步打到 7 折。QQQ 连续 3 天收在 200 日线下方再减半，连续 3 天收回后恢复。</p></li>
-        <li><b>伯克希尔拿多少</b><p>QQQ ÷ 伯克希尔，在过去 3 到 7 年的五个窗口里各看一次分位，平均成 0 到 1 的评分，再乘 40%。利率偏紧乘 1.5，不紧乘 0.5，最多 40%。</p></li>
+        <li><b>纳指拿几倍</b><p>倍数 = 36% ÷ QQQ 的 20 日年化波动，最高 2。利差从 0 升到 1 个百分点，倍数逐步打到 7 折。QQQ 连续 3 天收在 200 日线下方再减半，连续 3 天收回后恢复。不到 1 倍用 QQQM，超过 1 倍全用 QLD。</p></li>
+        <li><b>伯克希尔拿多少</b><p>QQQ ÷ 伯克希尔，在过去 3 到 7 年的五个窗口里各看一次分位，平均成 0 到 1 的评分，再乘 40%。利率偏紧乘 1.5，不紧乘 0.5，最多 40%。纳指用 QLD 时腾出的钱，也买伯克希尔。</p></li>
         <li><b>什么算偏紧</b><p>利差超过 0.5 个百分点，或联邦基金利率一年内上升超过 0.25 个百分点。</p></li>
-        <li><b>固定部分</b><p>GDE（美股加黄金）和 DBMF（管理期货）各 10%。</p></li>
+        <li><b>固定部分</b><p>GDE（美股加黄金）10%，DBMF（管理期货）5%。</p></li>
         <li><b>什么时候动</b><p>收盘算信号，下一个交易日收盘成交。倍数偏离两成以上就调，其余每月首个交易日检查。</p></li>
       </ol>
       <p class="manual"><a href="https://github.com/GeJin0425/my-trading-lab/blob/master/trading_lab/ur30/docs/strategy.md">完整策略手册</a></p>
@@ -136,7 +136,7 @@
       <li><b>起点对 QQQ 不利</b><p>回测起点接近互联网泡沫的顶部，QQQ 的长期数字因此特别难看。近 10 年的对比更有参考价值。</p></li>
       <li><b>急跌时不更安全</b><p>急跌时它不比 QQQ 安全。波动低的时候会加杠杆，2020 年 2 到 3 月两者跌得差不多。</p></li>
       <li><b>成本和替代数据</b><p>收益含分红和 0.05% 单边成本，未计税。QLD、GDE、DBMF 上市前用替代数据，DBMF 的替代最粗糙。</p></li>
-      <li><b>1.0 版只作对照</b><p>1.0 版不看利率，2026-12-28 被 1.1 取代，数字留着作对照。</p></li>
+      <li><b>上一版只作对照</b><p>上一版 DBMF 拿 10%，倍数超过 1 时用 QQQM 加 QLD，不腾钱买伯克希尔。2026-12-31 起换成现在的规则，之前的模拟持仓不改。新规则平时股票拿得更多，跌得也更深。</p></li>
       <li><b>只是模拟</b><p>不连接券商，不自动下单，不构成投资建议。</p></li>
     </ul>
     </details>

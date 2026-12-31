@@ -19,20 +19,31 @@ def fake(n=2300, seed=1):
 
 
 def row(lever, brk, gold=True, bond=False):
-    return {"lever_1.1": lever, "brk_1.1": brk, "gold_ok": gold, "bond_ok": bond}
+    return {"lever": lever, "brk": brk, "gold_ok": gold, "bond_ok": bond}
 
 
 class Rules(unittest.TestCase):
     def test_target_weights(self):
         for lever in (.3, 1, 1.7, 2):
             for brk in (0, .16, .4):
-                w = m.target(row(lever, brk))
-                self.assertAlmostEqual(sum(w.values()), 1)
-                self.assertGreaterEqual(min(w.values()), -1e-12)
-                self.assertAlmostEqual(w["GDE"], .10)
-                self.assertAlmostEqual(w["DBMF"], .10)
-                self.assertAlmostEqual(w["BRK-B"], brk)
-                self.assertAlmostEqual(w["QQQM"] + 2 * w["QLD"], (.8 - brk) * lever)
+                for version, dbmf in (("1.2", .05), ("1.1", .10)):
+                    w = m.target(row(lever, brk), version)
+                    self.assertAlmostEqual(sum(w.values()), 1)
+                    self.assertGreaterEqual(min(w.values()), -1e-12)
+                    self.assertAlmostEqual(w["GDE"], .10)
+                    self.assertAlmostEqual(w["DBMF"], dbmf)
+                    self.assertAlmostEqual(w["BRK-B"], brk)
+                    self.assertAlmostEqual(w["QQQM"] + 2 * w["QLD"], (.9 - dbmf - brk) * lever)
+
+    def test_spare_cash_buys_berkshire(self):
+        w = m.target(row(1.5, .15))
+        self.assertAlmostEqual(w["QLD"], .525)
+        self.assertAlmostEqual(w[m.SPARE], .175)
+        self.assertEqual((w["QQQM"], w["SGOV"]), (0, 0))
+        self.assertAlmostEqual(m.merged(w)["BRK-B"], .325)
+        self.assertEqual(set(m.merged(w)), set(m.TICKERS))
+        self.assertEqual(m.target(row(1, .15))[m.SPARE], 0)
+        self.assertEqual(m.target(row(1.5, .15), "1.1")[m.SPARE], 0)
 
     def test_rate_rules(self):
         px, _ = fake()
@@ -41,12 +52,10 @@ class Rules(unittest.TestCase):
             ff = pd.Series(np.where(np.arange(len(px)) < len(px) - 100, ff0, ff1), px.index, dtype=float)
             s = m.signals(px, m.align_rates(px.index, pd.Series(float(y2), px.index), ff)).iloc[-1]
             self.assertEqual(bool(s["tight"]), tight)
-            self.assertAlmostEqual(s["cut_1.1"], cut)
+            self.assertAlmostEqual(s["cut"], cut)
             gear = .5 if s["bear"] else 1
-            self.assertAlmostEqual(s["lever_1.1"], min(.36 / s["vol"], 2) * cut * gear)
-            self.assertAlmostEqual(s["lever_1.0"], min(.30 / s["vol"], 2) * gear)
-            self.assertAlmostEqual(s["brk_1.1"], min(.4, .4 * s["score"] * (1.5 if tight else .5)))
-            self.assertAlmostEqual(s["brk_1.0"], .4 * s["score"])
+            self.assertAlmostEqual(s["lever"], min(.36 / s["vol"], 2) * cut * gear)
+            self.assertAlmostEqual(s["brk"], min(.4, .4 * s["score"] * (1.5 if tight else .5)))
 
     def test_fed_funds_used_one_day_late(self):
         idx = pd.bdate_range("2026-01-05", periods=4)
@@ -69,6 +78,16 @@ class Rules(unittest.TestCase):
             self.assertTrue(np.allclose(book[m.HOLD].sum(axis=1), 1))
             self.assertEqual(trades[0]["date"], book.index[1])
             self.assertTrue(any(t["reason"] == "月初检查" for t in trades))
+            self.assertFalse(any(m.SPARE in t["moves"] for t in trades))
+
+    def test_switch_keeps_earlier_positions(self):
+        px, rates = fake()
+        sig, start, day = m.signals(px, rates), px.index[1900], px.index[2100]
+        new, trades = m.simulate(px, sig, start, switch=str(day.date()))
+        old, before = m.simulate(px, sig, start, m.PRIOR)
+        pd.testing.assert_frame_equal(new.loc[:day], old.loc[:day])
+        self.assertFalse(np.allclose(new.iloc[-1], old.iloc[-1]))
+        self.assertEqual([t for t in trades if t["date"] <= day], [t for t in before if t["date"] <= day])
 
     def test_bad_data_stops(self):
         px, rates = fake()
@@ -85,8 +104,8 @@ class Rules(unittest.TestCase):
         self.assertEqual((rows[0][0], rows[-1][0]), ("2000-09-01", "2026-12-24"))
         self.assertEqual([r[0] for r in rows], sorted({r[0] for r in rows}))
         self.assertEqual(len(rows), 6617)
-        self.assertAlmostEqual(rows[-1][1], 76.55, 1)
-        self.assertAlmostEqual(rows[-1][4], 50.94, 1)
+        self.assertAlmostEqual(rows[-1][1], 112.92, 1)
+        self.assertAlmostEqual(rows[-1][4], 76.55, 1)
         for r in rows:
             self.assertEqual(len(r), 13)
             self.assertAlmostEqual(sum(r[5:11]), 1, 2)

@@ -1,27 +1,31 @@
-"""UR30 1.1 的信号、目标仓位和逐日记账。规则说明见 docs/strategy.md。
+"""UR30 1.2 的信号、目标仓位和逐日记账。规则说明见 docs/strategy.md。
 
-1.0 的参数保留在 VERSIONS 里，只用来画对照线。
+1.1 的参数保留在 VERSIONS 里：画对照线，也用来重算换版以前的模拟账户。
 
 只用当日及以前的收盘价算信号，下一交易日收盘执行。不连接券商，不下单。
 """
 import numpy as np
 import pandas as pd
 
-CORE = ["QQQM", "QLD", "SGOV", "GLDM", "VGIT"]
+TICKERS = ["QQQM", "QLD", "SGOV", "GLDM", "VGIT", "GDE", "DBMF", "BRK-B"]
+# 用 QLD 腾出的钱买的伯克希尔，跟核心一起调，所以和轮动那份分开记账。对外合并成一个 BRK-B。
+SPARE = "BRK-B 腾"
+CORE = ["QQQM", "QLD", "SGOV", "GLDM", "VGIT", SPARE]
 HOLD = CORE + ["GDE", "DBMF", "BRK-B"]
 SIGNAL = ["QQQ", "GLD", "IEF", "BIL", "BRK-B"]
 
-CORE_SHARE = 0.80       # 核心与伯克希尔合计
-SLEEVE = 0.10           # GDE、DBMF 各占
-BRK_MAX = 0.40          # 伯克希尔占账户的上限，等于核心的一半
+GDE = 0.10
+BRK_MAX = 0.40          # 轮动那份伯克希尔占账户的上限
 TIGHT_SPREAD = 0.50     # 2 年期高出联邦基金利率多少个百分点算偏紧
 TIGHT_HIKE = 0.25       # 联邦基金利率一年内上升多少个百分点算偏紧
+VOL, CUT = 0.36, 0.30     # 核心目标波动；利差到 1 个百分点时，核心倍数打掉的比例
+LOOSE, TIGHT = 0.5, 1.5   # 不紧和偏紧时，伯克希尔目标乘的倍数
 VERSIONS = {
-    # vol：核心目标波动；cut：利差到 1 个百分点时，核心倍数打掉的比例
-    # loose、tight：不紧和偏紧时，伯克希尔目标乘的倍数
-    "1.1": {"vol": 0.36, "cut": 0.30, "loose": 0.5, "tight": 1.5},
-    "1.0": {"vol": 0.30, "cut": 0.0, "loose": 1.0, "tight": 1.0},
+    # dbmf：管理期货占比；spare：倍数超过 1 时全用 QLD，腾出的钱买伯克希尔
+    "1.2": {"dbmf": 0.05, "spare": True},
+    "1.1": {"dbmf": 0.10, "spare": False},
 }
+VERSION, PRIOR = "1.2", "1.1"
 MAX_LEVER = 2.0
 PCT_YEARS = (3, 4, 5, 6, 7)
 CORE_BAND = 0.20        # 核心实际倍数偏离目标的相对幅度
@@ -67,23 +71,24 @@ def signals(px, rates):
         "y2": rates["y2"], "ff": rates["ff"], "spread": spread, "hike": hike,
         "tight": (spread > TIGHT_SPREAD) | (hike.round(6) > TIGHT_HIKE),
     })
-    for name, v in VERSIONS.items():
-        cut = 1 - v["cut"] * spread.clip(0, 1)
-        out[f"cut_{name}"] = cut
-        out[f"lever_{name}"] = np.minimum(v["vol"] / vol, MAX_LEVER) * cut * np.where(bear, 0.5, 1.0)
-        times = np.where(out["tight"], v["tight"], v["loose"])
-        out[f"brk_{name}"] = BRK_MAX * (out["score"] * times).clip(upper=1)
+    out["cut"] = 1 - CUT * spread.clip(0, 1)
+    out["lever"] = np.minimum(VOL / vol, MAX_LEVER) * out["cut"] * np.where(bear, 0.5, 1.0)
+    out["brk"] = BRK_MAX * (out["score"] * np.where(out["tight"], TIGHT, LOOSE)).clip(upper=1)
     return out
 
 
-def target(row, version="1.1"):
+def target(row, version=VERSION):
     """目标权重，合计为 1。"""
-    w = dict.fromkeys(HOLD, 0.0)
-    w["GDE"] = w["DBMF"] = SLEEVE
-    w["BRK-B"], lever = float(row[f"brk_{version}"]), float(row[f"lever_{version}"])
-    core = CORE_SHARE - w["BRK-B"]
+    v, w = VERSIONS[version], dict.fromkeys(HOLD, 0.0)
+    w["GDE"], w["DBMF"] = GDE, v["dbmf"]
+    w["BRK-B"], lever = float(row["brk"]), float(row["lever"])
+    core = 1 - w["GDE"] - w["DBMF"] - w["BRK-B"]
     if lever > 1:
-        w["QQQM"], w["QLD"] = core * (2 - lever), core * (lever - 1)
+        if v["spare"]:
+            w["QLD"] = core * lever / 2
+            w[SPARE] = core - w["QLD"]
+        else:
+            w["QQQM"], w["QLD"] = core * (2 - lever), core * (lever - 1)
         return w
     w["QQQM"] = core * lever
     half = core * (1 - lever) / 2
@@ -98,8 +103,19 @@ def modules(w):
     return {"core": sum(w[s] for s in CORE), "GDE": w["GDE"], "DBMF": w["DBMF"], "BRK-B": w["BRK-B"]}
 
 
-def simulate(px, sig, start, version="1.1", nav=1.0, cost=COST):
-    """从 start 收盘持现金起步，下一交易日收盘建仓。返回逐日净值、权重和调仓记录。"""
+def merged(w):
+    """两份伯克希尔合成一个，得到真正要持有的代码。"""
+    out = {s: float(w[s]) for s in TICKERS}
+    out["BRK-B"] += float(w[SPARE])
+    return out
+
+
+def simulate(px, sig, start, version=VERSION, nav=1.0, cost=COST, switch=None):
+    """从 start 收盘持现金起步，下一交易日收盘建仓。返回逐日净值、权重和调仓记录。
+
+    switch：这一天收盘的信号起才用 version，更早的信号仍按 PRIOR。
+    """
+    px = px.assign(**{SPARE: px["BRK-B"]})
     need = ["score", "spread", "hike"]
     if sig.loc[start:, need].isna().any().any():
         raise ValueError("历史数据不足：需要 7 年价格和 1 年利率")
@@ -117,10 +133,10 @@ def simulate(px, sig, start, version="1.1", nav=1.0, cost=COST):
         nav *= total
         w = {s: v / total for s, v in grown.items()}
         row, first = sig.loc[prev], len(rows) == 1
-        tgt = target(row, version)
+        tgt = target(row, PRIOR if switch is not None and prev < pd.Timestamp(switch) else version)
         now, aim = modules(w), modules(tgt)
         actual = (w["QQQM"] + 2 * w["QLD"]) / now["core"]
-        drift = actual == 0 or abs(row[f"lever_{version}"] / actual - 1) > CORE_BAND
+        drift = actual == 0 or abs(row["lever"] / actual - 1) > CORE_BAND
         monthly = day.month != prev.month and max(abs(now[k] - aim[k]) for k in aim) > MONTH_BAND
         if first or drift or monthly:
             if first or monthly:
@@ -133,7 +149,8 @@ def simulate(px, sig, start, version="1.1", nav=1.0, cost=COST):
                 raw = {s: w[s] + change.get(s, 0.0) for s in HOLD}
                 total = sum(raw.values())
                 after = {s: v / total for s, v in raw.items()}
-                moved = {s: after[s] - w[s] for s in HOLD}
+                old, new = merged(w), merged(after)
+                moved = {s: new[s] - old[s] for s in TICKERS}
                 nav *= 1 - cost * sum(abs(v) for s, v in moved.items() if s != "SGOV")
                 trades.append({"date": day, "reason": "建仓" if first else "月初检查" if monthly else "核心调仓",
                                "moves": {s: v for s, v in moved.items() if abs(v) > 5e-4}})
