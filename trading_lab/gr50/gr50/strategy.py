@@ -1,7 +1,8 @@
-"""GR50 1.1 的信号、目标仓位和逐日记账。规则说明见 docs/strategy.md。
+"""GR50 的信号、目标仓位和逐日记账。规则说明见 docs/strategy.md。
 
 账户只有人民币。美股部分买国内的纳指和标普 ETF，仓位看 UR30 倍数；
 其余按 CR18 的规则放 A 股，但红利仓买的是价值100，成长仓再按美国利差调整。
+A 股部分闲着的国债和货币，在 QQQ 走势好的时候换成纳指，叫“闲钱接力”。
 不连接券商，不下单。
 """
 
@@ -27,6 +28,7 @@ BEAR_CUT = 0.50          # QQQ 在 200 日线下方时，倍数乘这个数
 GROWTH_TOP = 1.5         # 利差 0 及以下时，CR18 成长仓乘的倍数；到 1 个百分点降为 0
 BAND = 0.08              # 纳指、标普、CR18 任何一项偏离目标超过 8 个百分点才调
 FEE = 0.001              # 单边成本
+RELAY_PREMIUM = 0.10     # 纳指 ETF 溢价超过 10% 时，闲钱先不进场；已经进场的不动
 
 ASSETS = ("纳指", "标普", "创业板", "科创50", "价值100", "国债", "货币")
 
@@ -62,6 +64,7 @@ def load(path=ROOT / "data" / "history.csv"):
         for r in csv.DictReader(f):
             rows[r["day"]] = dict(
                 spread=float(r["spread"]), val=float(r["val"]) if r["val"] else None,
+                premium=float(r["premium"]) if r["premium"] else None,
                 **({k: float(r[k]) for k in ("nq", "sp", "spx", "csi", "vol")} | {"bear": r["bear"] == "1"}
                    if r["nq"] else {}),
             )
@@ -80,9 +83,42 @@ def with_value(market, rows):
     return m
 
 
-def china_sleeve(market, rows, last_is_month_end):
-    """A 股部分：CR18 的规则，红利仓买价值100，再多一个随利差变化的成长倍数。"""
-    return china.replay(with_value(market, rows), last_is_month_end, growth_scale=lambda day: growth_scale(rows[day]["spread"]))
+def relay_step(was, vol, bear, premium):
+    """闲钱该不该在纳指里。QQQ 在 200 日线上方、波动不超过 36% 才进；溢价太高时不新进场。"""
+    return not bear and vol <= TARGET_VOL and (was or (premium is not None and premium <= RELAY_PREMIUM))
+
+
+def relay_days(rows, since=""):
+    """每天收盘后，闲钱在不在纳指里。since 以前都算不在。"""
+    out, on = {}, False
+    for day in sorted(rows):
+        r = rows[day]
+        on = day >= since and "vol" in r and relay_step(on, r["vol"], r["bear"], r["premium"])
+        out[day] = on
+    return out
+
+
+def with_relay(market, rows, on):
+    """闲钱在纳指里的日子，国债和货币两格按纳指 ETF 记账。进出各付两边成本。"""
+    m = copy.copy(market)
+    for name in ("bond", "money"):
+        own, level, out = getattr(market, name), getattr(market, name)[0], [getattr(market, name)[0]]
+        for i in range(1, len(market.dates)):
+            a, b = market.dates[i - 1], market.dates[i]
+            level *= rows[b]["nq"] / rows[a]["nq"] if on.get(a) else own[i] / own[i - 1]
+            if on.get(a, False) != on.get(b, False):
+                level *= 1 - 2 * FEE
+            out.append(level)
+        setattr(m, name, out)
+    return m
+
+
+def china_sleeve(market, rows, last_is_month_end, since=""):
+    """A 股部分：CR18 的规则，红利仓买价值100，成长仓随利差变化，闲钱从 since 起接力纳指。"""
+    on = relay_days(rows, since)
+    m = with_relay(with_value(market, rows), rows, on)
+    result = china.replay(m, last_is_month_end, growth_scale=lambda day: growth_scale(rows[day]["spread"]))
+    return result | {"relay": on}
 
 
 def reason(now, before):
@@ -127,9 +163,12 @@ def simulate(rows, sleeve, start, cash_start=False, fee=FEE):
     return out, trades
 
 
-def look_through(w, inner):
-    """把 CR18 那一份拆成五项资产。"""
-    return [w[0], w[1], *(w[2] * x for x in inner)]
+def look_through(w, inner, relay=False):
+    """把 A 股那一份拆成五项资产。闲钱在纳指里时，国债和货币两格并进纳指。"""
+    out = [w[0], w[1], *(w[2] * x for x in inner)]
+    if relay:
+        out[0], out[5], out[6] = out[0] + out[5] + out[6], 0.0, 0.0
+    return out
 
 
 def summary(navs, days):

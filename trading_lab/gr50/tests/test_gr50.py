@@ -4,7 +4,7 @@ import unittest
 
 import pandas as pd
 
-from gr50 import live, strategy as S
+from gr50 import etf, live, strategy as S
 
 
 def replay():
@@ -36,6 +36,63 @@ class Rules(unittest.TestCase):
         a = dict(vol=.2, spread=.1, bear=False)
         self.assertEqual(S.reason(dict(vol=.36, spread=.1, bear=True), a), "QQQ 跌破 200 日线，QQQ 波动升到 36%")
         self.assertEqual(S.reason(a, a), "仓位随涨跌偏离")
+
+
+class Relay(unittest.TestCase):
+    def test_step(self):
+        for was, vol, bear, premium, want in (
+                (False, .20, False, .05, True), (False, .36, False, .10, True), (False, .361, False, 0, False),
+                (False, .20, True, 0, False), (False, .20, False, .101, False), (False, .20, False, None, False),
+                (True, .20, False, .30, True), (True, .20, False, None, True), (True, .40, False, 0, False), (True, .20, True, 0, False)):
+            self.assertEqual(S.relay_step(was, vol, bear, premium), want)
+
+    def test_look_through(self):
+        w, inner = (.2, .2, .6), (.1, .1, .3, .2, .3)
+        plain, moved = S.look_through(w, inner), S.look_through(w, inner, True)
+        self.assertAlmostEqual(moved[0], .2 + .6 * .5)
+        self.assertEqual(moved[5:], [0, 0])
+        self.assertEqual(moved[1:5], plain[1:5])
+        self.assertAlmostEqual(sum(moved), 1)
+
+    def test_idle_money_follows_the_etf_and_pays_both_ways(self):
+        m = S.china.Market()
+        m.dates, m.bond, m.money = ["1", "2", "3", "4"], [100, 101, 102, 103], [10, 10, 10, 10]
+        rows = {d: dict(nq=v) for d, v in zip(m.dates, (1, 2, 3, 6))}
+        out = S.with_relay(m, rows, {"1": False, "2": True, "3": False, "4": False})
+        cost = 1 - 2 * S.FEE
+        for got, want in zip(out.bond, (100, 101 * cost, 101 * 1.5 * cost ** 2, 101 * 1.5 * cost ** 2 * 103 / 102)):
+            self.assertAlmostEqual(got, want)
+        self.assertEqual(m.bond, [100, 101, 102, 103])
+
+    def test_starts_only_from_the_given_day(self):
+        full, late = S.relay_days(ROWS), S.relay_days(ROWS, S.BASE)
+        self.assertTrue(any(full.values()))
+        self.assertFalse(any(v for d, v in late.items() if d < S.BASE))
+
+
+class Funds(unittest.TestCase):
+    def test_split_is_undone(self):
+        self.assertEqual(etf.unsplit({"1": 10., "2": 11., "3": 2.2, "4": 2.42}), {"1": 10., "2": 11., "3": 11., "4": 12.1})
+
+    def test_premium_uses_the_net_value_of_two_days_ago(self):
+        days = ["1", "2", "3", "4"]
+        got = etf.premium(dict(zip(days, (1, 1, 1.1, 1.32))), {"1": 1., "2": 1., "3": 9.}, dict(zip(days, (100, 100, 120, 500))), days)
+        self.assertEqual(set(got), {"3", "4"})
+        self.assertAlmostEqual(got["3"], .1)
+        self.assertAlmostEqual(got["4"], .1)  # 1.32 ÷ (1 × 120 ÷ 100)，不看当晚的 500
+
+    def test_switches_the_day_after_and_only_past_the_gap(self):
+        lead, days = [f"0{i:02}" for i in range(20)], ["1", "2", "3", "4"]
+        flat, busy = dict.fromkeys(days, 1.), dict.fromkeys(lead + days, 1e8)
+        up = dict(zip(days, (1., 1., 2., 4.)))
+        dear, near, far = ({d: v for d in days} for v in (.10, .075, .06))
+        out, sw = etf.path("a", {"a": (flat, dear, busy), "b": (up, near, busy)}, days, .001, lead)
+        self.assertEqual((sw, out["4"][:2]), ([], (1., "a")))
+        out, sw = etf.path("a", {"a": (flat, dear, busy), "b": (up, far, busy)}, days, .001, lead)
+        self.assertEqual([x[:3] for x in sw], [("3", "a", "b")])
+        self.assertAlmostEqual(out["4"][0], .999 ** 2 * 2)
+        quiet = {d: 1e6 for d in busy}
+        self.assertEqual(etf.path("a", {"a": (flat, dear, busy), "b": (up, far, quiet)}, days, .001, lead)[1], [])
 
 
 class Ledger(unittest.TestCase):
@@ -92,15 +149,17 @@ class Feed(unittest.TestCase):
         idx = pd.to_datetime(["2026-12-24", "2026-12-28", "2026-12-29"])
         sig = pd.DataFrame(dict(vol=[.3, .2, .1], spread=[.7, .6, .5], bear=[True, True, False], spx=[100, 110, 121.]), idx)
         old, live.closes = live.closes, lambda code, start, adjust="": {S.BASE: 10., "2026-12-29": 11.}
+        funds = {k: ({"2026-12-29": (1.1, "x", .12)}, []) for k in ("nq", "sp")}
         try:
             rows = S.load()
             base = dict(rows[S.BASE])
-            live.extend(rows, sig, [dict(day="2026-12-29", indices=dict(H00300=1.))])
+            live.extend(rows, sig, [dict(day="2026-12-29", indices=dict(H00300=1.))], funds)
         finally:
             live.closes = old
         new = rows["2026-12-29"]
         self.assertEqual((new["vol"], new["spread"], new["bear"]), (.2, .6, True))
         self.assertAlmostEqual(new["nq"], base["nq"] * 1.1)
+        self.assertEqual(new["premium"], .12)
         self.assertAlmostEqual(new["val"], base["val"] * 1.1)
         self.assertAlmostEqual(new["spx"], base["spx"] * 1.1)
 
@@ -133,6 +192,17 @@ class Feed(unittest.TestCase):
             self.assertAlmostEqual(w[0], first)
             self.assertAlmostEqual(w[4], dividend)
             self.assertAlmostEqual(sum(w), 1)
+        self.assertAlmostEqual(live.position(held, goal, inner, True, True)[0], .5)
+
+    def test_published_rows(self):
+        text = (S.ROOT / "public" / "data.js").read_text(encoding="utf-8")
+        data = json.loads(text[len("window.GR50="):-2])
+        self.assertEqual(data["format"], live.FORMAT)
+        for r in data["days"]:
+            self.assertEqual(len(r), 20)
+            self.assertAlmostEqual(sum(r[11:18]), 1, 3)
+            self.assertLessEqual(r[19], r[11] + 1e-4)
+            self.assertTrue(not r[19] or r[16] == r[17] == 0)
 
     def test_live_etfs(self):
         self.assertEqual((live.CODES["纳指"], live.CODES["标普"], live.CODES["价值100"]), ("sz159632", "sh513650", "sz159263"))

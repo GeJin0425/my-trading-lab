@@ -1,6 +1,6 @@
 """下载收盘价和利率，续算 GR50 模拟账户，写出网页用的数据。在 trading_lab/gr50 下运行。
 
-A 股部分用 CR18 归档的收盘（trading_lab/trend），这里另外抓价值100 和两只美股 ETF、QQQ、标普和利率。
+A 股部分用 CR18 归档的收盘（trading_lab/trend），这里另外抓价值100、同指数的美股 ETF（价格、净值、成交额）、QQQ、标普和利率。
 
 python -m gr50.live                 打印当前状态
 python -m gr50.live --site 目录     另外写出 目录/data.js
@@ -9,6 +9,7 @@ python -m gr50.live --site 目录     另外写出 目录/data.js
 import argparse
 import json
 import math
+import re
 import sys
 import time
 import urllib.request
@@ -18,6 +19,7 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 
+from . import etf
 from . import strategy as S
 
 sys.path.append(str(S.ROOT.parent / "ur30"))
@@ -26,10 +28,10 @@ import trend.update as cr  # noqa: E402
 from ur30.live import fetch_csv  # noqa: E402
 from ur30.strategy import align_rates, confirmed_bear  # noqa: E402
 
-VERSION = "1.1"
-FORMAT = 6  # data.js 的内容格式有变化就加一，发布流程据此判断旧数据还能不能用
+FORMAT = 7  # data.js 的内容格式有变化就加一，发布流程据此判断旧数据还能不能用
 TREND = S.ROOT.parent / "trend"
-# 回测用 513100、513500 和价值100全收益指数，因为它们历史最长；模拟账户从建仓起用下面这三只。
+# 回测用 513100、513500 和价值100全收益指数，因为它们历史最长；模拟账户从建仓起用下面这几只。
+# 纳指和标普是建仓时的选择，之后同指数里有便宜 3 个百分点以上的就换，见 etf.py。
 CODES = {"纳指": "sz159632", "标普": "sh513650", "创业板": "sz159915", "科创50": "sh588000",
          "价值100": "sz159263", "国债": "sh511260", "货币": "sh511880"}
 
@@ -52,6 +54,60 @@ def closes(code, start, adjust=""):
             error = e
             time.sleep(3 * (attempt + 1))
     fail(f"{code} 行情取不到：{error}")
+
+
+def amounts(code, start):
+    """每天的成交额，元。腾讯给的是手，按收盘价折算，只用来看够不够活跃。"""
+    url = f"https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={code},day,{start},2050-01-01,640,"
+    raw = {}
+    for attempt in range(3):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0", "Referer": "https://gu.qq.com/"})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                raw = {x[0]: float(x[5]) * 100 * float(x[2]) for x in json.load(r)["data"][code]["day"]}
+            return raw
+        except Exception as e:  # noqa: BLE001
+            error = e
+            time.sleep(3 * (attempt + 1))
+    fail(f"{code} 成交额取不到：{error}")
+
+
+def net_values(code):
+    """天天基金公布的单位净值。"""
+    url = f"https://fund.eastmoney.com/pingzhongdata/{code[2:]}.js"
+    for attempt in range(3):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0", "Referer": "https://fund.eastmoney.com/"})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                text = r.read().decode("utf-8-sig")
+            table = json.loads(re.search(r"Data_netWorthTrend = (\[.*?\]);", text)[1])
+            return {str(datetime.fromtimestamp(x["x"] / 1000, cr.CN).date()): float(x["y"]) for x in table}
+        except Exception as e:  # noqa: BLE001
+            error = e
+            time.sleep(3 * (attempt + 1))
+    fail(f"{code} 净值取不到：{error}")
+
+
+def pick_funds(px, days):
+    """从建仓那天起，纳指和标普各拿哪一只、溢价多少、什么时候换过。每次都从头算，结果不会变。"""
+    first = (pd.Timestamp(days[0]) - pd.Timedelta(days=60)).strftime("%Y-%m-%d")
+    out = {}
+    for key, name, group, ticker in (("nq", "纳指", etf.NASDAQ, "QQQ"), ("sp", "标普", etf.SP500, "SPY")):
+        index = {str(d.date()): float(v) for d, v in (px[ticker] * px["fx"]).items()}
+        funds = {}
+        for code in group:
+            adjusted, raw, amount = closes(code, first, "hfq"), closes(code, first), amounts(code, first)
+            calendar = sorted(raw)
+            if any(d not in adjusted for d in days):
+                if code == CODES[name]:
+                    fail(f"{code} 缺少收盘")
+                continue  # 停牌的先不考虑
+            funds[code] = adjusted, etf.premium(raw, {d: v for d, v in net_values(code).items() if d >= first}, index, calendar), amount
+            if code == CODES[name]:
+                lead = [d for d in calendar if d < days[0]]
+        out[key] = etf.path(CODES[name], funds, days, S.FEE, lead)
+        out[key + "_all"] = {c: p.get(days[-1]) for c, (_, p, _) in funds.items()}
+    return out
 
 
 def last_quote(ticker):
@@ -136,7 +192,7 @@ def signals(px, r):
     return out
 
 
-def extend(rows, sig, records):
+def extend(rows, sig, records, funds):
     """把 BASE 之后的交易日接到历史后面。每天只用前一晚及更早的美股收盘。"""
     days = [r["day"] for r in records if r["day"] > S.BASE]
     if not days:
@@ -147,15 +203,15 @@ def extend(rows, sig, records):
             fail(f"{day} 之前没有可用的美股收盘")
         return x.iloc[-1]
     base, anchor = rows[S.BASE], before(S.BASE)
-    etf = {k: closes(CODES[n], S.BASE, "hfq") for k, n in (("nq", "纳指"), ("sp", "标普"), ("val", "价值100"))}
+    value = closes(CODES["价值100"], S.BASE, "hfq")
     index = {r["day"]: r["indices"]["H00300"] for r in records}
     for day in days:
         x = before(day)
-        for k in etf:
-            if day not in etf[k] or S.BASE not in etf[k]:
-                fail(f"{day} 缺少 {k} 的收盘")
+        if day not in value or S.BASE not in value:
+            fail(f"{day} 缺少价值100 的收盘")
         rows[day] = dict(
-            **{k: base[k] * etf[k][day] / etf[k][S.BASE] for k in etf},
+            **{k: base[k] * funds[k][0][day][0] for k in ("nq", "sp")}, premium=funds["nq"][0][day][2],
+            val=base["val"] * value[day] / value[S.BASE],
             spx=base["spx"] * x["spx"] / anchor["spx"], csi=index[day],
             vol=float(x["vol"]), spread=float(x["spread"]), bear=bool(x["bear"]),
         )
@@ -177,23 +233,50 @@ def china_trades(sleeve, account):
             for t in sleeve["trades"] if t["exec"] in share and t["before"]]
 
 
+def relay_trades(joined, sleeve, rows, on):
+    """闲钱进出纳指的日子。金额太小的不记。"""
+    out = []
+    for a, b in zip(joined, joined[1:]):
+        day, idle = b["day"], b["w"][2] * sum(sleeve[b["day"]]["weights"][3:])
+        if on[a["day"]] == on[day] or idle < 0.005:
+            continue
+        r, p = rows[day], rows[a["day"]]
+        if on[day]:
+            why = "QQQ 站回 200 日线" if p["bear"] else "QQQ 波动回到 36% 以下" if p["vol"] > S.TARGET_VOL else "纳指 ETF 溢价回到 10% 以下"
+        else:
+            why = "QQQ 跌破 200 日线" if r["bear"] else "QQQ 波动超过 36%"
+        out.append(dict(day=day, kind="闲钱", why=f"{why}，{'国债和货币换成纳指' if on[day] else '退出纳指'}", before=[idle], after=[idle]))
+    return out
+
+
+def fund_trades(funds):
+    """换 ETF 的日子。"""
+    past = [dict(day=d, kind="换 ETF", why=f"{a} 换成 {b}，便宜 {gap * 100:.1f} 个百分点", before=[], after=[]) for d, a, b, gap in SWITCHES]
+    live = [dict(day=d, kind="换 ETF", why=f"{a[2:]} 换成 {b[2:]}，便宜 {gap * 100:.1f} 个百分点", before=[], after=[])
+            for k in ("nq", "sp") for d, a, b, gap in funds[k][1]]
+    return past + live
+
+
 def records_file():
     built = TREND / "build" / "records.json"
     return built if built.exists() else TREND / "records.json"
 
 
-def payload(records, sig, prices):
+def payload(records, sig, funds, prices):
     now = datetime.now(cr.CN)
     rows = S.load()
     market = S.china.load()
     cr.extend(market, records)
-    extend(rows, sig, records)
+    extend(rows, sig, records, funds)
     asof = records[-1]["day"]
     upcoming = cr.following(asof)
-    result = S.china_sleeve(market, rows, upcoming[:7] != asof[:7])
-    sleeve = {x["day"]: x for x in result["days"]}
+    # 回测里闲钱一直按规则接力。模拟账户上线时是按原来的仓位建的，所以只从上线那天起接力。
+    old = S.china_sleeve(market, rows, upcoming[:7] != asof[:7])
+    result = S.china_sleeve(market, rows, upcoming[:7] != asof[:7], S.BASE)
+    before, sleeve = ({x["day"]: x for x in r["days"]} for r in (old, result))
+    on = {**old["relay"], **{d: v for d, v in result["relay"].items() if d >= S.BASE}}
     past, past_trades = S.simulate({d: r for d, r in rows.items() if d <= S.BASE},
-                                   {d: x for d, x in sleeve.items() if d <= S.BASE}, S.START)
+                                   {d: x for d, x in before.items() if d <= S.BASE}, S.START)
     account, live_trades = S.simulate(rows, sleeve, S.BASE, cash_start=True)
     if (abs(past[-1]["nav"] / FROZEN[0] - 1) > 1e-6) or len(past_trades) != FROZEN[1]:
         fail("回测和冻结结果不一致")
@@ -207,11 +290,13 @@ def payload(records, sig, prices):
     series = [[x["nav"] for x in joined], held("val"), [dividend[x["day"]] / dividend[S.START] for x in joined], held("csi"), held("spx")]
     falls = [drawdown(s) for s in series]
     out = []
+    inside = {**{d: x for d, x in before.items() if d <= S.BASE}, **{d: x for d, x in sleeve.items() if d > S.BASE}}
     for i, x in enumerate(joined):
         day, r = x["day"], rows[x["day"]]
         out.append([day, *(round(s[i], 4) for s in series), *(round(f[i], 4) for f in falls),
-                    *(round(v, 4) for v in S.look_through(x["w"], sleeve[day]["weights"])),
-                    round(S.lever(r["vol"], r["spread"], r["bear"]), 3)])
+                    *(round(v, 4) for v in S.look_through(x["w"], inside[day]["weights"], on[day])),
+                    round(S.lever(r["vol"], r["spread"], r["bear"]), 3),
+                    round(x["w"][2] * sum(inside[day]["weights"][3:]), 4) if on[day] else 0])
 
     s = sig.iloc[-1]
     piece = S.parts(s["vol"], s["spread"], s["bear"])
@@ -223,9 +308,14 @@ def payload(records, sig, prices):
     flipped = S.lever(s["vol"], s["spread"], not s["bear"])
     mine = account[-1]
     act = not mine["invested"] or max(abs(p - q) for p, q in zip(goal, mine["w"])) > S.BAND
-    trades = [dict(t, before=S.look_through(t["before"], sleeve[t["day"]]["weights"]) if sum(t["before"]) else [0] * 7,
-                   after=S.look_through(t["after"], sleeve[t["day"]]["weights"])) for t in past_trades + live_trades]
-    trades += china_trades(result, past[1:]) + china_trades(result, account[1:])
+    # 下一个交易日闲钱在不在纳指里。溢价用最近一次收盘的。
+    rich, was = rows[asof]["premium"], on[asof]
+    relay = S.relay_step(was, s["vol"], s["bear"], rich)
+    turned = S.relay_step(was, s["vol"], not s["bear"], rich)
+    idle = goal[2] * sum(inner[3:])
+    trades = [dict(t, before=[], after=[]) for t in past_trades + live_trades]
+    trades += relay_trades(past, before, rows, on) + relay_trades(account, sleeve, rows, on) + fund_trades(funds)
+    trades += china_trades(old, past[1:]) + china_trades(result, account[1:])
     trades.sort(key=lambda t: (t["day"], t["kind"]))
     gates = [market.growth[-1] / S.china.average(market.growth, len(market.dates) - 1, n) - 1 for n in S.china.GATES]
     years = {}
@@ -234,7 +324,7 @@ def payload(records, sig, prices):
     marks = [0, *years.values()]
     r4 = lambda v: round(float(v), 4)  # noqa: E731
     return {
-        "format": FORMAT, "version": VERSION, "base": S.BASE, "asof": asof, "next": upcoming, "usAsof": str(sig.index[-1].date()),
+        "format": FORMAT, "base": S.BASE, "asof": asof, "next": upcoming, "usAsof": str(sig.index[-1].date()),
         "updated": now.isoformat(timespec="minutes"), "assets": list(S.ASSETS), "days": out,
         "years": [[y, *(r4(q[b] / q[a] - 1) for q in series)] for y, a, b in zip(years, marks, marks[1:])],
         "backtest": [[r4(v) for v in S.summary(q[:len(past)], [p["day"] for p in past])] for q in series],
@@ -244,26 +334,37 @@ def payload(records, sig, prices):
         "signal": {"lever": r4(x), "parts": [r4(v) for v in piece], "vol": r4(s["vol"]), "spread": r4(s["spread"]),
                    "y2": r4(s["y2"]), "ff": r4(s["ff"]), "bear": bool(s["bear"]), "close": r4(s["close"]),
                    "ma200": r4(s["ma200"]), "below": sig.attrs["below"], "run": sig.attrs["run"], "flipped": r4(flipped),
-                   "flippedGoal": [r4(v) for v in S.split(flipped)]},
-        "position": {"weights": [r4(v) for v in position(mine, goal, inner, act)], "changed": bool(act or pending),
-                     "before": [r4(v) for v in S.look_through(mine["w"], sleeve[asof]["weights"])] if mine["invested"] else None,
+                   "flippedGoal": [r4(v) for v in S.look_through(S.split(flipped), inner, turned)]},
+        "relay": {"on": bool(relay), "above": not s["bear"], "calm": bool(s["vol"] <= S.TARGET_VOL), "premium": None if rich is None else r4(rich),
+                  "cheap": bool(was or (rich is not None and rich <= S.RELAY_PREMIUM)), "limit": S.RELAY_PREMIUM, "idle": r4(idle),
+                  "flipped": bool(turned)},
+        "funds": {n: {"code": funds[k][0][asof][1][2:], "premium": r4(funds[k][0][asof][2] or 0),
+                      "least": min(([r4(p), c[2:]] for c, p in funds[k + "_all"].items() if p is not None), default=None)}
+                  for k, n in (("nq", "纳指"), ("sp", "标普"))},
+        "position": {"weights": [r4(v) for v in position(mine, goal, inner, act, relay)], "changed": bool(act or pending or (relay != was and idle >= 0.005)),
+                     "before": [r4(v) for v in S.look_through(mine["w"], sleeve[asof]["weights"], was)] if mine["invested"] else None,
                      "gap": 0 if act else r4(max(abs(p - q) for p, q in zip(goal, mine["w"])))},
         "china": {"gates": [r4(v) for v in gates], "scale": r4(S.growth_scale(s["spread"])),
                   "price": cr.triggers(market, result["signal"][-1]), "state": result["signal"][-1]["state"],
                   "monthEnd": cr.month_close(upcoming)},
-        "codes": {k: v[2:] for k, v in CODES.items()}, "prices": prices,
-        "trades": [[t["day"], t["kind"], t["why"], [round(v, 3) for v in t["before"]], [round(v, 3) for v in t["after"]],
-                    [round(v, 2) for v in t["lever"]] if "lever" in t else None] for t in trades],
+        "codes": {k: v[2:] for k, v in holding(funds, asof).items()}, "prices": prices,
+        "trades": [[t["day"], t["kind"], t["why"], [round(v, 2) for v in t["lever"]] if "lever" in t else None] for t in trades],
     }
 
 
 FROZEN = tuple(json.loads((S.ROOT / "data" / "frozen.json").read_text())[k] for k in ("nav", "trades"))
+SWITCHES = json.loads((S.ROOT / "data" / "frozen.json").read_text())["switches"]
 
 
-def latest_prices(asof):
+def holding(funds, asof):
+    """现在七项各拿哪一只。"""
+    return CODES | {"纳指": funds["nq"][0][asof][1], "标普": funds["sp"][0][asof][1]}
+
+
+def latest_prices(asof, codes):
     """七只 ETF 的最新收盘，只用来换算份数。取不到就不显示份数。"""
     out = {}
-    for name, code in CODES.items():
+    for name, code in codes.items():
         try:
             out[name] = closes(code, asof)[asof]
         except (SystemExit, KeyError):
@@ -272,9 +373,9 @@ def latest_prices(asof):
     return out
 
 
-def position(account, goal, inner, act):
+def position(account, goal, inner, act, relay=False):
     """该拿的仓位。要调就是新目标，不用调就是模拟账户现在的比例。"""
-    return S.look_through(goal if act else account["w"], inner)
+    return S.look_through(goal if act else account["w"], inner, relay)
 
 
 def render(data):
@@ -288,11 +389,13 @@ def main():
     a = ap.parse_args()
     records = json.loads(records_file().read_text(encoding="utf-8"))
     px = us_market()
-    data = payload(records, signals(px, rates(px.index)), latest_prices(records[-1]["day"]))
+    asof = records[-1]["day"]
+    funds = pick_funds(px, [S.BASE] + [r["day"] for r in records if r["day"] > S.BASE])
+    data = payload(records, signals(px, rates(px.index)), funds, latest_prices(asof, holding(funds, asof)))
     if a.site:
         Path(a.site, "data.js").write_text(render(data), encoding="utf-8")
     s, t = data["signal"], data["position"]
-    print(f"### GR50 {VERSION} · A 股 {data['asof']} 收盘，美股 {data['usAsof']} 收盘\n")
+    print(f"### GR50 · A 股 {data['asof']} 收盘，美股 {data['usAsof']} 收盘\n")
     print(f"倍数 {s['lever']:.2f} · 模拟账户 {data['account']['nav'] - 1:+.2%}\n")
     print(f"{data['next']} 的仓位{'（有调整）' if t['changed'] else ''}："
           + " · ".join(f"{n} {w:.1%}" for n, w in zip(data["assets"], t["weights"])))
