@@ -95,7 +95,7 @@ if (age > 5) $('account').after(el('p', `已有 ${Math.floor(age)} 天没有更�
 // 当前仓位
 const moved = t.before ? goal.map((v, i) => [FULL[i], t.before[i], v]).filter(x => Math.abs(x[2] - x[1]) >= 0.005) : []
 $('change').textContent = (!t.before ? '' : t.changed && moved.length ? '和上个交易日比：' + moved.map(([n, a, b]) => `${n} 从 ${pct(a, 0)} 到 ${pct(b, 0)}`).join('，') + '。' : '和上个交易日比没有调整。')
-  + (D.usAsof >= D.asof ? '' : '今晚美股收盘后可能还会变。')
+  + (D.plan.locked ? '' : '美股部分要等下一次美股收盘后才定。')
 const us = goal[0] + goal[1], relay = D.relay, SHORT = ['纳指', '标普', '创业板', '科创50', '价值100', '国债', '货币']
 // 各项先取一位小数再相加，页面上的数字才加得起来
 const three = [us, goal[2] + goal[3] + goal[4]].map(v => Math.round(v * 1000) / 1000)
@@ -123,7 +123,22 @@ function holdings() {
   $('holdings').replaceChildren(row(['', '仓位', '金额', ...(p ? ['份数'] : [])], 'th'), ...body)
   $('lots').textContent = p ? `按 ${D.asof} 收盘价算，100 份一手，约剩 ${money(left)} 元。` : '今天没取到全部现价，暂不显示份数。'
   tidy($('lots'))
+  planTable(total)
 }
+// 下一个交易日的计划。金额和份数按下面填的本金算，卖出在前
+const plan = D.plan, dayName = d => `${+d.slice(5, 7)} 月 ${+d.slice(8)} 日（周${'日一二三四五六'[new Date(time(d)).getUTCDay()]}）`
+function planTable(total) {
+  const cells = plan.moves.map(([name, code, from, to, price]) => {
+    const i = D.assets.indexOf(name), sum = total * Math.abs(to - from), n = price ? Math.floor(sum / price / LOT) * LOT : null
+    return row([[el('span', null, { class: 'dot', style: `background:var(--${KEYS[i]})` }), FULL[i], el('small', code)], `${pct(from)} → ${pct(to)}`, `${to > from ? '买' : '卖'} ${n == null ? money(sum) + ' 元' : n ? money(n) + ' 份' : '不到一手'}`])
+  })
+  $('planMoves').hidden = !cells.length
+  $('planMoves').replaceChildren(row(['', '仓位', '操作'], 'th'), ...cells)
+}
+$('planHead').textContent = `${dayName(D.next)}${plan.moves.length ? '要调仓' : '不用调仓'}${plan.locked ? '' : '，美股部分待定'}`
+$('planWhen').textContent = plan.locked ? '计划已锁定，当天的涨跌不会再改。' : '计划还没锁定，最后一次美股收盘后才定。'
+$('planNote').textContent = (plan.moves.length ? `先卖后买。份数按 ${D.asof} 收盘价和下面“现在的仓位”里填的本金估算。` : t.gap ? `美股、A 股离目标最多差 ${pct(t.gap)}，超过 8 个百分点才调。` : '')
+  + '模拟账户按当天收盘价记账。'
 $('capital').value = money(store.get('gr50-capital') || 100000)
 $('capital').addEventListener('input', holdings)
 $('capital').addEventListener('blur', () => { const n = Number($('capital').value.replace(/[,，\s]/g, '')); if (n) $('capital').value = money(n) })
@@ -355,6 +370,9 @@ $('monthTable').replaceChildren(el('caption', '单位是百分比，红涨绿跌
 // 调仓记录：调整前后整个账户的比例
 const SAY = [['红利信号涨到位，卖出', '红利 ETF 涨到位，卖出一半价值100'], ['红利信号跌到位，买入', '红利 ETF 跌到位，买回一半价值100'], ['红利信号卖后又涨 10%，认错买回', '红利 ETF 卖后又涨 10%，买回一半价值100'], ['红利信号从高点回落 10%，卖出', '红利 ETF 从高点回落 10%，卖出一半价值100']]
 const say = text => SAY.reduce((a, [from, to]) => a.replace(from, to), text)
+if (plan.moves.length) $('planWhy').append(...plan.why.map(([kind, why]) => el('li', `${kind}：${say(why)}`)))
+else $('planWhy').hidden = true
+;['planWhy', 'planNote'].forEach(id => tidy($(id)))
 const index = new Map(rows.map((r, i) => [r.d, i]))
 const bar = r => el('div', r.w8.map((v, i) => v >= 0.003 ? el('i', null, { style: `flex:${v};background:var(--${KEYS8[i]})` }) : '').filter(Boolean))
 const brief = w => [['纳指', w[0]], ['标普', w[1]], ['成长', w[2] + w[3]], ['价值100', w[4]], ['国债和货币', w[5] + w[6]]].map(([n, v]) => `${n} ${Math.round(v * 100)}`).join('，')

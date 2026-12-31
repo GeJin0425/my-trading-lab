@@ -89,12 +89,12 @@ def relay_step(was, vol, bear, premium):
 
 
 def relay_days(rows, since=""):
-    """每天收盘后，闲钱在不在纳指里。since 以前都算不在。"""
-    out, on = {}, False
+    """每天收盘后，闲钱在不在纳指里。溢价看前一个交易日的，当天的不参与决定。since 以前都算不在。"""
+    out, on, premium = {}, False, None
     for day in sorted(rows):
         r = rows[day]
-        on = day >= since and "vol" in r and relay_step(on, r["vol"], r["bear"], r["premium"])
-        out[day] = on
+        on = day >= since and "vol" in r and relay_step(on, r["vol"], r["bear"], premium)
+        out[day], premium = on, r["premium"]
     return out
 
 
@@ -133,8 +133,16 @@ def reason(now, before):
     return "，".join(text) or "仓位随涨跌偏离"
 
 
+def decide(w, x):
+    """A 股开盘前，用上一个交易日收盘的仓位 w 和前一晚的倍数 x 定好当天要不要调。返回目标，不调返回 None。"""
+    goal = split(x)
+    return goal if max(abs(p - q) for p, q in zip(goal, w)) > BAND else None
+
+
 def simulate(rows, sleeve, start, cash_start=False, fee=FEE):
-    """从 start 收盘开始记账。早上已知的美股信号，当天国内收盘成交。
+    """从 start 收盘开始记账。开盘前定好要不要调、调到多少，当天国内收盘成交。
+
+    成交当天的涨跌不参与决定，所以实盘照着计划做就能对上。
 
     cash_start 为真时，start 当天全是现金，下一个交易日收盘按目标建仓。
     """
@@ -145,14 +153,14 @@ def simulate(rows, sleeve, start, cash_start=False, fee=FEE):
     out, trades = [dict(day=days[0], nav=nav, w=w, invested=invested)], []
     for prev, day in zip(days, days[1:]):
         a, b = rows[prev], rows[day]
+        x = lever(b["vol"], b["spread"], b["bear"])
+        goal = decide(w, x) if invested else split(x)
         if invested:
             grown = [w[0] * b["nq"] / a["nq"], w[1] * b["sp"] / a["sp"], w[2] * sleeve[day]["nav"] / sleeve[prev]["nav"]]
             total = math.fsum(grown)
             nav *= total
             w = tuple(x / total for x in grown)
-        x = lever(b["vol"], b["spread"], b["bear"])
-        goal = split(x)
-        if not invested or max(abs(p - q) for p, q in zip(goal, w)) > BAND:
+        if goal:
             turnover = math.fsum(abs(p - q) for p, q in zip(goal, w)) if invested else 1.0
             nav *= 1 - fee * turnover
             old = lever(*(before_sig[k] for k in ("vol", "spread", "bear")))

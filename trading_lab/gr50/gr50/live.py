@@ -25,10 +25,10 @@ from . import strategy as S
 sys.path.append(str(S.ROOT.parent / "ur30"))
 
 import trend.update as cr  # noqa: E402
-from ur30.live import fetch_csv  # noqa: E402
+from ur30.live import fetch_csv, next_session  # noqa: E402
 from ur30.strategy import align_rates, confirmed_bear  # noqa: E402
 
-FORMAT = 7  # data.js 的内容格式有变化就加一，发布流程据此判断旧数据还能不能用
+FORMAT = 8  # data.js 的内容格式有变化就加一，发布流程据此判断旧数据还能不能用
 TREND = S.ROOT.parent / "trend"
 # 回测用 513100、513500 和价值100全收益指数，因为它们历史最长；模拟账户从建仓起用下面这几只。
 # 纳指和标普是建仓时的选择，之后同指数里有便宜 3 个百分点以上的就换，见 etf.py。
@@ -217,6 +217,23 @@ def extend(rows, sig, records, funds):
         )
 
 
+def planned(before, after, funds, codes, asof):
+    """下一个交易日每只 ETF 从多少调到多少，先卖后买。不到 0.5 个百分点的只是凑整，不列。"""
+    moves = []
+    for i, name in enumerate(S.ASSETS):
+        swap = {"纳指": funds["nq"][2], "标普": funds["sp"][2]}.get(name)
+        legs = [(codes[name], before[i], 0), (swap[0], 0, after[i])] if swap else [(codes[name], before[i], after[i])]
+        moves += [(name, code, a, b) for code, a, b in legs if abs(b - a) >= 0.005]
+    out = []
+    for name, code, a, b in sorted(moves, key=lambda x: x[3] > x[2]):
+        try:
+            price = closes(code, asof)[asof]
+        except (SystemExit, KeyError):
+            price = None
+        out.append([name, code[2:], round(float(a), 4), round(float(b), 4), price])
+    return out
+
+
 def drawdown(values):
     top, out = values[0], []
     for v in values:
@@ -307,12 +324,19 @@ def payload(records, sig, funds, prices):
     goal = S.split(x)
     flipped = S.lever(s["vol"], s["spread"], not s["bear"])
     mine = account[-1]
-    act = not mine["invested"] or max(abs(p - q) for p, q in zip(goal, mine["w"])) > S.BAND
+    act = not mine["invested"] or S.decide(mine["w"], x) is not None
     # 下一个交易日闲钱在不在纳指里。溢价用最近一次收盘的。
     rich, was = rows[asof]["premium"], on[asof]
     relay = S.relay_step(was, s["vol"], s["bear"], rich)
     turned = S.relay_step(was, s["vol"], not s["bear"], rich)
     idle = goal[2] * sum(inner[3:])
+    # 计划：定下来以后，成交当天的涨跌不会再改。next 之前的最后一个美股交易日收盘了，才算全部定好。
+    weights = position(mine, goal, inner, act, relay)
+    was_held = S.look_through(mine["w"], sleeve[asof]["weights"], was) if mine["invested"] else [0.0] * len(S.ASSETS)
+    due = act or pending or (relay != was and idle >= 0.005) or funds["nq"][2] or funds["sp"][2]
+    plan = {"date": upcoming, "locked": bool(next_session(sig.index[-1]) >= pd.Timestamp(upcoming)),
+            "moves": planned(was_held, weights, funds, holding(funds, asof), asof) if due else [],
+            "why": plan_reasons(rows, s, live_trades, act, pending, relay, was, idle, funds)}
     trades = [dict(t, before=[], after=[]) for t in past_trades + live_trades]
     trades += relay_trades(past, before, rows, on) + relay_trades(account, sleeve, rows, on) + fund_trades(funds)
     trades += china_trades(old, past[1:]) + china_trades(result, account[1:])
@@ -324,7 +348,7 @@ def payload(records, sig, funds, prices):
     marks = [0, *years.values()]
     r4 = lambda v: round(float(v), 4)  # noqa: E731
     return {
-        "format": FORMAT, "base": S.BASE, "asof": asof, "next": upcoming, "usAsof": str(sig.index[-1].date()),
+        "format": FORMAT, "base": S.BASE, "asof": asof, "next": upcoming, "plan": plan, "usAsof": str(sig.index[-1].date()),
         "updated": now.isoformat(timespec="minutes"), "assets": list(S.ASSETS), "days": out,
         "years": [[y, *(r4(q[b] / q[a] - 1) for q in series)] for y, a, b in zip(years, marks, marks[1:])],
         "backtest": [[r4(v) for v in S.summary(q[:len(past)], [p["day"] for p in past])] for q in series],
@@ -341,8 +365,8 @@ def payload(records, sig, funds, prices):
         "funds": {n: {"code": funds[k][0][asof][1][2:], "premium": r4(funds[k][0][asof][2] or 0),
                       "least": min(([r4(p), c[2:]] for c, p in funds[k + "_all"].items() if p is not None), default=None)}
                   for k, n in (("nq", "纳指"), ("sp", "标普"))},
-        "position": {"weights": [r4(v) for v in position(mine, goal, inner, act, relay)], "changed": bool(act or pending or (relay != was and idle >= 0.005)),
-                     "before": [r4(v) for v in S.look_through(mine["w"], sleeve[asof]["weights"], was)] if mine["invested"] else None,
+        "position": {"weights": [r4(v) for v in weights], "changed": bool(act or pending or (relay != was and idle >= 0.005)),
+                     "before": [r4(v) for v in was_held] if mine["invested"] else None,
                      "gap": 0 if act else r4(max(abs(p - q) for p, q in zip(goal, mine["w"])))},
         "china": {"gates": [r4(v) for v in gates], "scale": r4(S.growth_scale(s["spread"])),
                   "price": cr.triggers(market, result["signal"][-1]), "state": result["signal"][-1]["state"],
@@ -350,6 +374,22 @@ def payload(records, sig, funds, prices):
         "codes": {k: v[2:] for k, v in holding(funds, asof).items()}, "prices": prices,
         "trades": [[t["day"], t["kind"], t["why"], [round(v, 2) for v in t["lever"]] if "lever" in t else None] for t in trades],
     }
+
+
+def plan_reasons(rows, s, live_trades, act, pending, relay, was, idle, funds):
+    """计划里每一类调整的原因，写法和调仓记录一致。"""
+    out = []
+    if act:
+        out.append(["美股", S.reason(s, rows[live_trades[-1]["day"]]) if live_trades else "按目标建仓"])
+    if relay != was and idle >= 0.005:
+        out.append(["闲钱", "国债和货币换成纳指" if relay else "退出纳指"])
+    if pending:
+        out.append(["A 股", "，".join(pending["why"]).replace("红利", "红利信号")])
+    for k in ("nq", "sp"):
+        if funds[k][2]:
+            code, gap = funds[k][2]
+            out.append(["换 ETF", f"换成 {code[2:]}，便宜 {gap * 100:.1f} 个百分点"])
+    return out
 
 
 FROZEN = tuple(json.loads((S.ROOT / "data" / "frozen.json").read_text())[k] for k in ("nav", "trades"))
@@ -397,6 +437,8 @@ def main():
     s, t = data["signal"], data["position"]
     print(f"### GR50 · A 股 {data['asof']} 收盘，美股 {data['usAsof']} 收盘\n")
     print(f"倍数 {s['lever']:.2f} · 模拟账户 {data['account']['nav'] - 1:+.2%}\n")
+    print(f"计划{'已锁定' if data['plan']['locked'] else '还要等美股收盘'}："
+          + ("；".join(f"{n} {c} {a:.1%} → {b:.1%}" for n, c, a, b, _ in data["plan"]["moves"]) or "不用调仓") + "\n")
     print(f"{data['next']} 的仓位{'（有调整）' if t['changed'] else ''}："
           + " · ".join(f"{n} {w:.1%}" for n, w in zip(data["assets"], t["weights"])))
 

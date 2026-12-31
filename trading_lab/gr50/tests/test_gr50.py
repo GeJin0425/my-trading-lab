@@ -86,10 +86,13 @@ class Funds(unittest.TestCase):
         flat, busy = dict.fromkeys(days, 1.), dict.fromkeys(lead + days, 1e8)
         up = dict(zip(days, (1., 1., 2., 4.)))
         dear, near, far = ({d: v for d in days} for v in (.10, .075, .06))
-        out, sw = etf.path("a", {"a": (flat, dear, busy), "b": (up, near, busy)}, days, .001, lead)
+        out, sw, due = etf.path("a", {"a": (flat, dear, busy), "b": (up, near, busy)}, days, .001, lead)
         self.assertEqual((sw, out["4"][:2]), ([], (1., "a")))
-        out, sw = etf.path("a", {"a": (flat, dear, busy), "b": (up, far, busy)}, days, .001, lead)
+        out, sw, due = etf.path("a", {"a": (flat, dear, busy), "b": (up, far, busy)}, days, .001, lead)
         self.assertEqual([x[:3] for x in sw], [("3", "a", "b")])
+        self.assertIsNone(due)
+        # 换的前一天，计划里已经有这一笔
+        self.assertEqual(etf.path("a", {"a": (flat, dear, busy), "b": (up, far, busy)}, days[:2], .001, lead)[2][0], "b")
         self.assertAlmostEqual(out["4"][0], .999 ** 2 * 2)
         quiet = {d: 1e6 for d in busy}
         self.assertEqual(etf.path("a", {"a": (flat, dear, busy), "b": (up, far, quiet)}, days, .001, lead)[1], [])
@@ -106,8 +109,36 @@ class Ledger(unittest.TestCase):
 
     def test_only_trades_outside_band(self):
         out, trades = S.simulate(ROWS, SLEEVE, S.START)
+        held = {b["day"]: a["w"] for a, b in zip(out, out[1:])}
         for t in trades:
-            self.assertGreater(max(abs(a - b) for a, b in zip(t["before"], t["after"])), S.BAND)
+            self.assertGreater(max(abs(a - b) for a, b in zip(held[t["day"]], t["after"])), S.BAND)
+
+    def test_plan_ignores_the_fill_day(self):
+        """成交当天的价格和溢价怎么变，都不影响当天调不调、调到多少。"""
+        out, trades = S.simulate(ROWS, SLEEVE, S.START)
+        days = [x["day"] for x in out]
+        done = {t["day"]: t["after"] for t in trades}
+        for a, b in zip(out, out[1:]):
+            r = ROWS[b["day"]]
+            self.assertEqual(S.decide(a["w"], S.lever(r["vol"], r["spread"], r["bear"])), done.get(b["day"]))
+        full = S.relay_days(ROWS)
+        for day in ("2014-01-17", "2020-05-12", S.BASE):
+            i = days.index(day)
+            wild = {d: dict(r) for d, r in ROWS.items() if d <= day}
+            wild[day].update(nq=wild[day]["nq"] * 1.3, premium=.5)
+            self.assertEqual(S.relay_days(wild)[day], full[day])
+            sleeve = {d: SLEEVE[d] for d in days[:i + 1]}
+            again = S.simulate(wild, sleeve, S.START)[1]
+            self.assertEqual([(t["day"], t["after"]) for t in again], [(t["day"], t["after"]) for t in trades if t["day"] <= day])
+
+    def test_plan_lists_sells_first(self):
+        old, live.closes = live.closes, lambda code, start, adjust="": {"d": 2.}
+        try:
+            funds = {"nq": ({}, [], ("sh513110", .04)), "sp": ({}, [], None)}
+            got = live.planned([.1, .1, 0, 0, .4, .2, .2], [.2, .103, 0, 0, .3, .2, .197], funds, live.CODES, "d")
+        finally:
+            live.closes = old
+        self.assertEqual([x[1:4] for x in got], [["159632", .1, 0], ["159263", .4, .3], ["513110", 0, .2]])
 
     def test_cash_start_buys_next_day(self):
         out, trades = S.simulate(ROWS, SLEEVE, "2026-10-30", cash_start=True)
@@ -149,7 +180,7 @@ class Feed(unittest.TestCase):
         idx = pd.to_datetime(["2026-12-24", "2026-12-28", "2026-12-29"])
         sig = pd.DataFrame(dict(vol=[.3, .2, .1], spread=[.7, .6, .5], bear=[True, True, False], spx=[100, 110, 121.]), idx)
         old, live.closes = live.closes, lambda code, start, adjust="": {S.BASE: 10., "2026-12-29": 11.}
-        funds = {k: ({"2026-12-29": (1.1, "x", .12)}, []) for k in ("nq", "sp")}
+        funds = {k: ({"2026-12-29": (1.1, "x", .12)}, [], None) for k in ("nq", "sp")}
         try:
             rows = S.load()
             base = dict(rows[S.BASE])

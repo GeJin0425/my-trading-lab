@@ -42,7 +42,8 @@ def premium(raw, nav, index, days):
 def path(start, funds, days, fee, lead=()):
     """从 days[0] 拿着 start 开始，当天收盘看，下一个交易日收盘换。
 
-    funds 是 {代码: (复权价, 溢价, 成交额)}。lead 是之前的交易日，只用来看成交额。返回每天的净值、代码、溢价，和换过的记录。
+    funds 是 {代码: (复权价, 溢价, 成交额)}。lead 是之前的交易日，只用来看成交额。返回每天的净值、代码、溢价，换过的记录，
+    和最后一天收盘定下、还没换的 (代码, 便宜多少)，没有就是 None。
     """
     held, nav, pending = start, 1.0, None
     out, switches = {days[0]: (1.0, held, funds[held][1].get(days[0]))}, []
@@ -61,7 +62,7 @@ def path(start, funds, days, fee, lead=()):
             if mine - best > GAP:
                 pending = code, mine - best
         out[day] = nav, held, mine
-    return out, switches
+    return out, switches, pending
 
 
 def liquid(amount, days, i):
