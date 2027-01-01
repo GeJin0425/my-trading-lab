@@ -41,13 +41,16 @@
   <section class="wide" id="curve">
     <div>
     <div class="chartHead"><h2>投入 1 美元，变成多少</h2><p class="readout" id="readout"></p></div>
+    <div class="picker">
+      <div class="chips" id="chips" role="group" aria-label="常用区间"></div>
+      <div class="dates" id="dates" role="group" aria-label="自己选区间"></div>
+    </div>
     <div class="plot" id="navPlot"></div>
+    <div class="strip" id="strip"></div>
+    <table id="stats"></table>
     <div class="chartHead low"><h2>离最高点跌了多少</h2><p class="readout" id="ddRead"></p></div>
     <div class="plot" id="ddPlot"></div>
-    <div class="risk">
-      <p class="note" id="period"></p>
-      <table id="stats"></table>
-    </div>
+    <p class="note" id="period"></p>
     </div>
   </section>
 
@@ -133,7 +136,7 @@
     <details><summary>逐条说明</summary>
     <ul>
       <li><b>历史是回测</b><p>2026-12-24 及以前是回测，规则是反复比较后选的，实际效果应打折。之后是从现金起步的模拟账户，净值接在回测后面画。</p></li>
-      <li><b>起点对 QQQ 不利</b><p>回测起点接近互联网泡沫的顶部，QQQ 的长期数字因此特别难看。近 10 年的对比更有参考价值。</p></li>
+      <li><b>1993 到 2000 年的数据更粗</b><p>纳指用指数代替，黄金只有月度价格，管理期货当现金算。伯克希尔也是事后才知道的赢家。近 10 年的对比更有参考价值。</p></li>
       <li><b>急跌时不更安全</b><p>急跌时它不比 QQQ 安全。波动低的时候会加杠杆，2020 年 2 到 3 月两者跌得差不多。</p></li>
       <li><b>成本和替代数据</b><p>收益含分红和 0.05% 单边成本，未计税。QLD、GDE、DBMF 上市前用替代数据，DBMF 的替代最粗糙。</p></li>
       <li><b>上一版只作对照</b><p>上一版 DBMF 拿 10%，倍数超过 1 时用 QQQM 加 QLD，不腾钱买伯克希尔。2026-12-31 起换成现在的规则，之前的模拟持仓不改。新规则平时股票拿得更多，跌得也更深。</p></li>

@@ -124,11 +124,15 @@ class Rules(unittest.TestCase):
 
     def test_frozen_backtest(self):
         rows = history()
-        self.assertEqual((rows[0][0], rows[-1][0]), ("2000-09-01", "2026-12-24"))
+        self.assertEqual((rows[0][0], rows[-1][0]), ("1993-01-04", "2026-12-24"))
         self.assertEqual([r[0] for r in rows], sorted({r[0] for r in rows}))
-        self.assertEqual(len(rows), 6617)
-        self.assertAlmostEqual(rows[-1][1], 106.517, 1)
-        self.assertAlmostEqual(rows[-1][4], 76.55, 1)
+        self.assertEqual(len(rows), 8554)
+        # 1993 年的部分是后来接上的，2000-09 以后的收益必须和原来公布的一样
+        join = next(r for r in rows if r[0] == "2000-09-01")
+        self.assertAlmostEqual(rows[-1][1] / join[1], 106.517, 3)
+        self.assertAlmostEqual(rows[-1][2] / join[2], 7.89518, 4)
+        self.assertAlmostEqual(rows[-1][4] / join[4], 76.5537, 3)
+        self.assertAlmostEqual(join[1], 7.606, 2)
         for r in rows:
             self.assertEqual(len(r), 13)
             self.assertAlmostEqual(sum(r[5:11]), 1, 2)

@@ -42,8 +42,8 @@ const ASSET = { QQQM: ['QQQM', '纳指', 'qqqm'], QLD: ['QLD', '2 倍纳指', 'q
 // 时间范围。起点取那一天或之前最近的一个收盘，回撤从区间起点算。
 const back = n => { const x = new Date(time(live.asof)); x.setUTCFullYear(x.getUTCFullYear() - n); return Math.max(0, rows.findIndex(r => r.t > +x) - 1) }
 const RANGES = [['全部', 0], ['10 年', back(10)], ['5 年', back(5)], ['3 年', back(3)], ['1 年', back(1)]]
-const measure = from => {
-  const part = rows.slice(from), first = part[0], last = part[part.length - 1], years = (last.t - first.t) / 864e5 / 365.25, n = part.length - 1
+const measure = (from, to = rows.length - 1) => {
+  const part = rows.slice(from, to + 1), first = part[0], last = part[part.length - 1], years = (last.t - first.t) / 864e5 / 365.25, n = part.length - 1
   return NAMES.map((_, k) => {
     const total = last.nav[k] / first.nav[k] - 1
     let sum = 0, sq = 0, top = first.nav[k], worst = 0
@@ -52,7 +52,14 @@ const measure = from => {
   })
 }
 const ALL = RANGES.map(r => measure(r[1]))
-let pick = 0, view = rows, dd = [], base = rows[0].nav
+// pick 是封面上选的范围。seg 是下面图表看的一段，按行号；自己选区间时只动 seg，封面不变。
+let pick = 0, seg = [0, rows.length - 1], view = rows, dd = [], base = rows[0].nav
+// 按月选：从某月初到某月底。起点是上个月最后一个收盘，和每年、每月收益的算法一致。
+const MONTHS = [], lastOf = []
+rows.forEach((r, i) => { const m = r.d.slice(0, 7); if (MONTHS[MONTHS.length - 1] !== m) { MONTHS.push(m); lastOf.push(i) } lastOf[lastOf.length - 1] = i })
+const fromMonth = i => i ? MONTHS.findIndex((_, k) => lastOf[k] >= i + 1) : 0, toMonth = i => lastOf.findIndex(v => v >= i)
+const byMonth = (a, b) => [a ? lastOf[a - 1] : 0, lastOf[b]]
+const spell = m => `${m.slice(0, 4)} 年 ${+m.slice(5)} 月`
 const key = k => el('span', null, k < 3 ? { class: 'key', style: `background:var(--${LINES[k][1]})` } : { class: 'key none' })
 const calm = matchMedia('(prefers-reduced-motion: reduce)')
 let shownRate = null, rolling = 0
@@ -64,16 +71,92 @@ function roll(to) { // 换时间范围时，大数字滚过去
   rolling = requestAnimationFrame(tick)
 }
 function lead() {
-  const m = ALL[pick], a = m[0], name = RANGES[pick][0], first = view[0].d, last = view[view.length - 1].d
+  const m = ALL[pick], a = m[0], name = RANGES[pick][0]
   $('matrix').replaceChildren(
-    el('tr', [el('th', ''), ...RANGES.map(([text], i) => { const b = el('button', text, { type: 'button', 'aria-pressed': i === pick }); b.onclick = () => { pick = i; draw() }; return el('th', b, i === pick ? { class: 'on' } : {}) })]),
+    el('tr', [el('th', ''), ...RANGES.map(([text], i) => { const b = el('button', text, { type: 'button', 'aria-pressed': i === pick }); b.onclick = () => { pick = i; seg = [RANGES[i][1], rows.length - 1]; draw() }; return el('th', b, i === pick ? { class: 'on' } : {}) })]),
     ...NAMES.map((text, k) => el('tr', [el('td', [key(k), text]), ...ALL.map((x, i) => el('td', k ? pct(x[k].year) : [num(x[0].year * 100, 1), el('small', '%')], i === pick ? { class: 'on' } : {}))])))
-  $('heroLabel').textContent = pick === 0 ? '2000 年 9 月以来，年化收益' : pick === 4 ? '近 1 年收益' : `近 ${name}，年化收益`
+  $('heroLabel').textContent = pick === 0 ? `${rows[0].d.slice(0, 4)} 年以来，年化收益` : pick === 4 ? '近 1 年收益' : `近 ${name}，年化收益`
   roll(a.year * 100)
   $('heroNote').replaceChildren(`1 万美元变成 ${money(1e4 * (1 + a.total))}，同期 QQQ 是 ${money(1e4 * (1 + m[1].total))}。`, el('br'), `中途最多跌过 ${pct(-a.dd)}，QQQ 跌过 ${pct(-m[1].dd)}。`)
-  $('stats').replaceChildren(row(['', ...NAMES.map((t, k) => [key(k), t])], 'th'),
-    row(['最大回撤', ...m.map(x => pct(x.dd))]), row(['波动', ...m.map(x => pct(x.vol))]), row(['收益回撤比', ...m.map(x => pick === 4 ? '—' : num(x.year / -x.dd, 2))]))
-  $('period').replaceChildren(el('span', first), ' 至 ', el('span', last), el('br'), `每天一个点，共 ${view.length.toLocaleString('en-US')} 个交易日。${live.start} 及以前是回测，以后的收益应打折看。都含分红，未计税。`)
+}
+// 这一段的成绩。不到一年不算年化
+function result() {
+  const m = measure(...seg), first = view[0], last = view[view.length - 1], short = (last.t - first.t) / 864e5 < 360
+  $('stats').replaceChildren(row(['', '1 美元变成', '年化', '最大回撤', '波动', '收益回撤比'], 'th'), ...m.map((x, k) => row([[key(k), NAMES[k]], [(1 + x.total).toFixed(x.total >= 99 ? 0 : 2), el('small', x.total >= 10 ? '+' + Math.round(x.total * 100).toLocaleString('en-US') + '%' : signed(x.total))], short ? '—' : pct(x.year), pct(x.dd), pct(x.vol), short || !x.dd || x.year < 0 ? '—' : num(x.year / -x.dd, 2)])))
+  $('period').textContent = `以 ${first.d} 收盘为 1，到 ${last.d}，共 ${(view.length - 1).toLocaleString('en-US')} 个交易日。${last.d > live.start ? `${live.start} 及以前是` : '这一段是'}回测，以后的收益应打折看。都含分红，未计税。`
+}
+// 区间选择：常用的几段、年月下拉、图下面可以拖的全程缩略图，三处同步
+const QUICK = [...RANGES.map(([name, from], i) => [name, from, i]), ['2000 年起', rows.findIndex(r => r.d >= '2000-09-01'), -1]]
+QUICK.splice(1, 0, QUICK.pop())
+const same = (a, b) => a[0] === b[0] && a[1] === b[1]
+const select = (label, side, unit) => { const s = el('select', null, { id: `${side}-${unit}`, 'aria-label': label }); s.onchange = typed; return s }
+const box = { fy: select('开始年份', 'from', 'year'), fm: select('开始月份', 'from', 'month'), ty: select('结束年份', 'to', 'year'), tm: select('结束月份', 'to', 'month') }
+const YEARS = [...new Set(MONTHS.map(m => m.slice(0, 4)))]
+;[box.fy, box.ty].forEach(s => s.append(...YEARS.map(y => el('option', `${y} 年`, { value: y }))))
+;[box.fm, box.tm].forEach(s => s.append(...Array.from({ length: 12 }, (_, i) => el('option', `${i + 1} 月`, { value: String(i + 1).padStart(2, '0') }))))
+$('dates').append(el('span', '从'), box.fy, box.fm, el('span', '到'), box.ty, box.tm)
+function typed(e) {
+  const at = m => Math.max(0, Math.min(MONTHS.length - 1, MONTHS.indexOf(m) < 0 ? (m < MONTHS[0] ? 0 : MONTHS.length - 1) : MONTHS.indexOf(m)))
+  let a = at(`${box.fy.value}-${box.fm.value}`), b = at(`${box.ty.value}-${box.tm.value}`)
+  // 起点改到终点后面时，终点跟到同一年年底；终点改到起点前面时，起点跟到同一年年初
+  if (a > b) { if (e.target === box.fy || e.target === box.fm) b = at(`${box.fy.value}-12`); else a = at(`${box.ty.value}-01`) }
+  seg = byMonth(a, b); draw()
+}
+function controls() {
+  $('chips').replaceChildren(...QUICK.map(([name, from, i]) => { const to = [from, rows.length - 1], b = el('button', name, { type: 'button', 'aria-pressed': same(to, seg) }); b.onclick = () => { if (i >= 0) pick = i; seg = to; draw() }; return b }))
+  const a = MONTHS[fromMonth(seg[0])], b = MONTHS[toMonth(seg[1])]
+  box.fy.value = a.slice(0, 4); box.fm.value = a.slice(5); box.ty.value = b.slice(0, 4); box.tm.value = b.slice(5)
+}
+// 缩略图：整段历史一条线，中间亮的是选中的一段。拖两头改长短，拖中间整段平移，键盘左右键一次一个月。
+const mini = {}
+function strip() {
+  const node = $('strip'), W = Math.max(280, Math.round(node.clientWidth)), H = 58, left = wide() ? L : 0, right = W - (wide() ? TAIL : 0), t0 = rows[0].t, t1 = rows[rows.length - 1].t
+  const x = t => left + (t - t0) / (t1 - t0) * (right - left), svg = document.createElementNS(NS, 'svg'), put = (tag, attrs, text) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); if (text != null) n.textContent = text; svg.append(n); return n }
+  svg.setAttribute('viewBox', `0 0 ${W} ${H + 18}`)
+  const [lo, hi] = extent(rows.map(r => Math.log(r.nav[0]))), y = v => 5 + (1 - (Math.log(v) - lo) / (hi - lo)) * (H - 10), skip = Math.ceil(rows.length / (right - left))
+  put('rect', { x: left, y: 0, width: right - left, height: H, fill: 'var(--soft)' })
+  const lit = put('rect', { y: 0, height: H, fill: 'var(--paper)', class: 'lit' })
+  put('path', { d: path(rows.filter((_, i) => i % skip === 0 || i === rows.length - 1).map(r => [x(r.t), y(r.nav[0])])), fill: 'none', stroke: 'var(--ur)', 'stroke-width': 1.2, 'stroke-opacity': 0.75 })
+  const veil = [0, 1].map(() => put('rect', { y: 0, height: H, fill: 'var(--soft)', 'fill-opacity': 0.72 }))
+  const gap = W < 600 ? 10 : 5
+  YEARS.filter(v => v % gap === 0).forEach(v => put('text', { x: x(time(`${v}-01-01`)), y: H + 14, 'text-anchor': 'middle' }, v))
+  const edge = put('rect', { y: 0.5, height: H - 1, fill: 'none', stroke: 'var(--ur)', 'stroke-opacity': 0.55 })
+  const body = put('rect', { y: 0, height: H, fill: 'transparent', class: 'body' })
+  const grip = ['区间开始', '区间结束'].map((name, k) => {
+    const g = put('g', { class: 'grip', tabindex: 0, role: 'slider', 'aria-label': name, 'aria-valuemin': 0, 'aria-valuemax': MONTHS.length - 1 })
+    const bar = document.createElementNS(NS, 'rect'), hit = document.createElementNS(NS, 'rect')
+    for (const [n, a] of [[bar, { y: H / 2 - 13, width: 9, height: 26, rx: 4.5, fill: 'var(--ur)', x: -4.5 }], [hit, { x: k ? -7 : -33, y: -4, width: 40, height: H + 8, fill: 'transparent' }]]) { for (const q in a) n.setAttribute(q, a[q]); g.append(n) }
+    g.addEventListener('keydown', e => {
+      const by = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -12, PageUp: 12 }[e.key]
+      if (!by) return
+      e.preventDefault(); const m = [fromMonth(seg[0]), toMonth(seg[1])]
+      m[k] += by; shift(m, k); draw(); mini.grip[k].focus()
+    })
+    return g
+  })
+  const place = () => {
+    const a = x(rows[seg[0]].t), b = x(rows[seg[1]].t)
+    for (const n of [lit, edge, body]) { n.setAttribute('x', a); n.setAttribute('width', Math.max(1, b - a)) }
+    veil[0].setAttribute('x', left); veil[0].setAttribute('width', a - left); veil[1].setAttribute('x', b); veil[1].setAttribute('width', Math.max(0, right - b))
+    ;[a, b].forEach((v, k) => { const m = k ? toMonth(seg[1]) : fromMonth(seg[0]); grip[k].setAttribute('transform', `translate(${v})`); grip[k].setAttribute('aria-valuenow', m); grip[k].setAttribute('aria-valuetext', spell(MONTHS[m])) })
+  }
+  // 月份夹在头尾之间，至少留 1 个月
+  const shift = (m, k) => { const n = MONTHS.length - 1; if (k === 0) m[0] = Math.max(0, Math.min(m[1], m[0])); else m[1] = Math.min(n, Math.max(m[0], m[1])); seg = byMonth(...m) }
+  const monthAt = e => { const r = svg.getBoundingClientRect(), t = t0 + ((e.clientX - r.left) / r.width * W - left) / (right - left) * (t1 - t0); return (t - t0) / (t1 - t0) * (MONTHS.length - 1) }
+  let drag = null, queued = 0
+  const start = (k, e) => { if (e.button) return; e.preventDefault(); drag = { k, at: monthAt(e), m: [fromMonth(seg[0]), toMonth(seg[1])] }; svg.setPointerCapture(e.pointerId); svg.classList.add('moving') }
+  grip.forEach((g, k) => g.addEventListener('pointerdown', e => start(k, e)))
+  body.addEventListener('pointerdown', e => start(2, e))
+  svg.addEventListener('pointermove', e => {
+    if (!drag) return
+    const by = Math.round(monthAt(e) - drag.at), m = drag.m.slice()
+    if (drag.k === 2) { const go = Math.max(-m[0], Math.min(MONTHS.length - 1 - m[1], by)); m[0] += go; m[1] += go; seg = byMonth(...m) } else { m[drag.k] += by; shift(m, drag.k) }
+    if (!queued) queued = requestAnimationFrame(() => { queued = 0; if (drag) draw(true) })
+  })
+  const stop = () => { if (drag) { drag = null; svg.classList.remove('moving'); draw() } }
+  svg.addEventListener('pointerup', stop); svg.addEventListener('pointercancel', stop)
+  node.replaceChildren(svg); Object.assign(mini, { place, grip, W })
+  place()
 }
 
 // 现在的仓位
@@ -131,11 +214,11 @@ function frame(node, H, label, ticks, y, fmt, R = 8) {
   const t0 = view[0].t, t1 = view[view.length - 1].t, x = t => L + (t - t0) / (t1 - t0 || 1) * (W - L - R)
   const add = (tag, attrs, text) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); if (text != null) n.textContent = text; svg.append(n); return n }
   ticks.forEach(v => { add('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: 'var(--rule)' }); add('text', { x: 0, y: y(v) + 4 }, fmt(v)) })
-  const a = view[0].d, b = view[view.length - 1].d, monthly = t1 - t0 < 5e10, marks = []
+  const a = view[0].d, b = view[view.length - 1].d, monthly = t1 - t0 < 1.2e11, daily = t1 - t0 < 1e10, marks = []
   for (let k = +a.slice(0, 4); k <= +b.slice(0, 4); k++)
-    for (let m = 1; m <= (monthly ? 12 : 1); m++) { const d = `${k}-${String(m).padStart(2, '0')}-01`; if (d >= a && d <= b && x(time(d)) > L + 12 && x(time(d)) < W - R - 16) marks.push(d) }
-  const step = Math.ceil(marks.length / Math.max(3, Math.floor(W / 80)))
-  marks.filter((_, i) => i % step === 0).forEach(d => add('text', { x: x(time(d)), y: H - 4, 'text-anchor': 'middle' }, d.slice(0, monthly ? 7 : 4)))
+    for (let m = 1; m <= (monthly ? 12 : 1); m++) for (const day of daily ? ['01', '11', '21'] : ['01']) { const d = `${k}-${String(m).padStart(2, '0')}-${day}`; if (d >= a && d <= b && x(time(d)) > L + 12 && x(time(d)) < W - R - 16) marks.push(d) }
+  const step = Math.ceil(marks.length / Math.max(2, Math.floor((W - L - R) / 76)))
+  marks.filter((_, i) => i % step === 0).forEach(d => add('text', { x: x(time(d)), y: H - 4, 'text-anchor': 'middle' }, daily ? d.slice(5) : d.slice(0, monthly ? 7 : 4)))
   node.replaceChildren(svg)
   return { svg, add, x, W, H, R }
 }
@@ -166,10 +249,11 @@ function scrub(...plots) {
 const item = (color, name, value) => el('span', [el('i', null, { style: `background:var(--${color})` }), name + ' ', el('b', value)])
 const wide = () => innerWidth > 760
 function drawNav() {
-  const H = wide() ? 440 : 330, val = r => LINES.map((_, k) => r.nav[k] / base[k]), [a, b] = extent(view.flatMap(val)), lo = a * 0.95, hi = b * 1.05
+  const H = wide() ? 440 : 330, val = r => LINES.map((_, k) => r.nav[k] / base[k]), [a, b] = extent(view.flatMap(val)), room = Math.min(1.05, (b / a) ** 0.06), lo = a / room, hi = b * room
   const y = v => 10 + (1 - Math.log(v / lo) / Math.log(hi / lo)) * (H - 36)
-  const sets = [[0.25, 1, 4, 16, 64], [0.5, 1, 2, 4, 8, 16], [0.5, 0.75, 1, 1.5, 2, 3, 4], [0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.4, 1.6, 1.8, 2]].map(set => set.filter(v => v > lo && v < hi))
-  const ticks = sets.find(set => set.length > 3) || sets[3], fin = val(view[view.length - 1])
+  // 刻度总是包含 1；跨度大时按倍数，小时按等距
+  const fold4 = [0.25, 1, 4, 16, 64, 256, 1024], fold2 = [0.25, 0.5, 1, 2, 4, 8, 16, 32], even = s => Array.from({ length: 200 }, (_, i) => +(i * s).toFixed(2)).slice(1)
+  const inside = set => set.filter(v => v > lo && v < hi), ticks = [fold4, fold2, even(0.5), even(0.25), even(0.1), even(0.05), even(0.02), even(0.01)].map(inside).find(set => set.length > 3) || [1], fin = val(view[view.length - 1])
   const g = frame($('navPlot'), H, '净值，起点为 1，对数坐标。期末 ' + LINES.map((l, k) => `${l[0]} ${fin[k].toFixed(2)}`).join('，'), ticks, y, v => v, TAIL)
   ;[2, 1, 0].forEach(k => g.add('path', { d: path(view.map(r => [g.x(r.t), y(r.nav[k] / base[k])])), fill: 'none', stroke: `var(--${LINES[k][1]})`, 'stroke-width': LINES[k][2], 'stroke-linejoin': 'round' }))
   LINES.forEach((l, k) => g.add('circle', { cx: g.W - g.R, cy: y(fin[k]), r: k ? 3 : 4, fill: `var(--${l[1]})` }))
@@ -181,7 +265,7 @@ function drawNav() {
   return [g, i => $('readout').replaceChildren(el('span', view[i].d), ...LINES.map((l, k) => item(l[1], l[0], (view[i].nav[k] / base[k]).toFixed(2))))]
 }
 function drawDd() {
-  const H = wide() ? 220 : 170, lo = Math.min(extent(dd.flat())[0], -0.05) * 1.04, step = lo < -0.45 ? 0.2 : lo < -0.2 ? 0.1 : 0.05, y = v => 8 + v / lo * (H - 34), ticks = []
+  const H = wide() ? 220 : 170, lo = Math.min(extent(dd.flat())[0], -0.02) * 1.04, step = lo < -0.45 ? 0.2 : lo < -0.2 ? 0.1 : lo < -0.08 ? 0.05 : 0.02, y = v => 8 + v / lo * (H - 34), ticks = []
   for (let v = 0; v >= lo; v -= step) ticks.push(+v.toFixed(2))
   const g = frame($('ddPlot'), H, '离最高点的跌幅', ticks, y, v => pct(v, 0), TAIL)
   g.add('path', { d: path([[L, y(0)], ...view.map((r, i) => [g.x(r.t), y(dd[i][0])]), [g.W - g.R, y(0)]]) + 'Z', fill: 'var(--ur)', 'fill-opacity': 0.16 })
@@ -242,12 +326,15 @@ const fold = () => folds.forEach(d => { d.open = !phone.matches })
 fold(); phone.addEventListener('change', fold)
 $('signalFold').addEventListener('toggle', () => { if ($('signalFold').open) draw() })
 let width = 0
-function draw() {
-  view = rows.slice(RANGES[pick][1]); base = view[0].nav
+function draw(quick) {
+  view = rows.slice(seg[0], seg[1] + 1); base = view[0].nav
   const top = base.slice()
   dd = view.map(r => r.nav.map((v, k) => v / (top[k] = Math.max(top[k], v)) - 1))
   width = $('navPlot').clientWidth
-  lead(); names(); scrub(drawNav(), drawDd()); scrub(drawWeights())
+  result(); controls(); if (mini.W !== Math.round($('strip').clientWidth)) strip(); else mini.place()
+  scrub(drawNav(), drawDd())
+  if (quick) return // 拖动时只跟着画净值和回撤，松手再画其余的
+  lead(); names(); scrub(drawWeights())
   const rate = drawSides('ratePlot', 'spread', [[-2, -1, 0, 1, 2]], v => v, ['brk', 'nq'], v => num(v, 0), '利差', 0.5)
   const dear = drawSides('gapPlot', 'gap', [[-0.5, -0.25, 0, 0.5, 1, 2], [-0.4, -0.2, 0, 0.2, 0.4, 0.6]], v => Math.log(1 + v), ['brk', 'nq'], v => signed(v, 0), '相对伯克希尔的贵贱')
   scrub([rate, i => $('rateRead').replaceChildren(el('span', view[i].d), el('span', ['利差 ', el('b', num(view[i].spread, 2))]))],
@@ -262,7 +349,7 @@ const ends = new Map()
 rows.forEach(r => { ends.set(r.d.slice(0, 4), r.nav); ends.set(r.d.slice(0, 7), r.nav) })
 const step = keys => { let prior = rows[0].nav; return keys.map(k => { const v = ends.get(k), out = v.map((x, i) => x / prior[i] - 1); prior = v; return [k, out] }) }
 const keys = [...ends.keys()], years = step(keys.filter(k => k.length === 4)).reverse(), months = new Map(step(keys.filter(k => k.length === 7)))
-$('wins').textContent = `${years.length} 个年份里，UR30 跑赢 QQQ ${years.filter(y => y[1][0] > y[1][1]).length} 年、伯克希尔 ${years.filter(y => y[1][0] > y[1][2]).length} 年，亏钱 ${years.filter(y => y[1][0] < 0).length} 年。2000 年从 9 月起算，${years[0][0]} 年到 ${live.asof.slice(5)}。`
+$('wins').textContent = `${years.length} 个年份里，UR30 跑赢 QQQ ${years.filter(y => y[1][0] > y[1][1]).length} 年、伯克希尔 ${years.filter(y => y[1][0] > y[1][2]).length} 年，亏钱 ${years.filter(y => y[1][0] < 0).length} 年。${years[0][0]} 年到 ${live.asof.slice(5)}。`
 let full = false
 function calendar() {
   const part = full ? years : years.slice(0, 12)
